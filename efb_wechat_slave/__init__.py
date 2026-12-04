@@ -13,11 +13,13 @@ from tempfile import NamedTemporaryFile
 from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO
 from uuid import uuid4
 
+import requests
 import yaml
 from PIL import Image
 from pkg_resources import resource_filename
 from pyqrcode import QRCode
 from typing_extensions import Final
+from urllib3.exceptions import ProtocolError
 
 from ehforwarderbot import Message, MsgType, Status, Chat, coordinator
 from ehforwarderbot import utils as efb_utils
@@ -541,6 +543,11 @@ class WeChatChannel(SlaveChannel):
         except wxpy.ResponseError as e:
             self.logger.exception(
                 "[%s] Error occurred while marking chat as read. (%s)", msg.uid, e)
+        except requests.ConnectionError as e:
+            if not self._is_dropped_connection(e):
+                raise
+            self.logger.exception(
+                "[%s] Connection dropped while marking chat as read.", msg.uid)
 
         send_text_only = False
         self.logger.debug('[%s] Is edited: %s', msg.uid, msg.edit)
@@ -957,9 +964,37 @@ class WeChatChannel(SlaveChannel):
         else:
             self.done_reauth.set()
 
+    @staticmethod
+    def _is_dropped_connection(error: requests.ConnectionError) -> bool:
+        """
+        Whether the connection was closed on us, e.g. a kept-alive connection
+        the server had already given up. Timeouts do not count.
+        """
+        cause = error.args[0] if error.args else None
+        return isinstance(cause, ProtocolError) and len(cause.args) > 1 \
+            and isinstance(cause.args[1], ConnectionError)
+
+    def _retry_if_dropped(self, send: Callable[[], wxpy.SentMessage],
+                          file: Optional[IO[bytes]] = None  # noqa: UP045 (Python 3.6)
+                          ) -> wxpy.SentMessage:
+        """
+        Call ``send``, and once more if the connection is dropped.
+        ``file`` is the stream read by ``send``, rewound before the second attempt.
+        """
+        position = None if file is None else file.tell()
+        try:
+            return send()
+        except requests.ConnectionError as e:
+            if not self._is_dropped_connection(e):
+                raise
+            self.logger.warning("Connection dropped while sending, retrying once. (%s)", e)
+            if file is not None:
+                file.seek(position)
+            return send()
+
     def _bot_send_msg(self, chat: wxpy.Chat, message: str) -> wxpy.SentMessage:
         try:
-            return chat.send_msg(message)
+            return self._retry_if_dropped(lambda: chat.send_msg(message))
         except wxpy.ResponseError as e:
             e = self.substitute_known_error_reason(e)
             raise EFBMessageError(self._("Error from Web WeChat while sending message: [{code}] {message}")
@@ -967,7 +1002,7 @@ class WeChatChannel(SlaveChannel):
 
     def _bot_send_file(self, chat: wxpy.Chat, filename: str, file: IO[bytes]) -> wxpy.SentMessage:
         try:
-            return chat.send_file(filename, file=file)
+            return self._retry_if_dropped(lambda: chat.send_file(filename, file=file), file)
         except wxpy.ResponseError as e:
             e = self.substitute_known_error_reason(e)
             raise EFBMessageError(self._("Error from Web WeChat while sending file: [{code}] {message}")
@@ -975,7 +1010,7 @@ class WeChatChannel(SlaveChannel):
 
     def _bot_send_image(self, chat: wxpy.Chat, filename: str, file: IO[bytes]) -> wxpy.SentMessage:
         try:
-            return chat.send_image(filename, file=file)
+            return self._retry_if_dropped(lambda: chat.send_image(filename, file=file), file)
         except wxpy.ResponseError as e:
             e = self.substitute_known_error_reason(e)
             raise EFBMessageError(self._("Error from Web WeChat while sending image: [{code}] {message}")
@@ -983,7 +1018,7 @@ class WeChatChannel(SlaveChannel):
 
     def _bot_send_video(self, chat: wxpy.Chat, filename: str, file: IO[bytes]) -> wxpy.SentMessage:
         try:
-            return chat.send_video(filename, file=file)
+            return self._retry_if_dropped(lambda: chat.send_video(filename, file=file), file)
         except wxpy.ResponseError as e:
             e = self.substitute_known_error_reason(e)
             raise EFBMessageError(self._("Error from Web WeChat while sending video: [{code}] {message}")
