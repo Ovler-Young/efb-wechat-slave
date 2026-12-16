@@ -206,6 +206,9 @@ class WeChatChannel(SlaveChannel):
             self.slave_message: SlaveMessageManager = SlaveMessageManager(self)
             self.chats: ChatManager = ChatManager(self)
             self._logged_in.set()
+            if self._start_released.is_set():
+                # A QR code was shown, so someone is waiting to hear it worked.
+                self._notify_master(self._("Successfully logged in."))
         except Exception as e:
             if not self._start_released.is_set():
                 failure.append(e)
@@ -217,9 +220,17 @@ class WeChatChannel(SlaveChannel):
             self._start_released.set()
 
     def _first_login_qr_code(self, uuid, status, qrcode=None):
-        """Show the QR code of the first login and let EFB go on starting."""
+        """Show the QR code of the first login and let EFB go on starting.
+
+        Once EFB has a master channel the QR code goes there like it does for
+        a re-login; until then it can only be shown in the log.
+        """
         self._start_released.set()
-        return self.console_qr_code(uuid, status, qrcode)
+        if getattr(coordinator, 'master', None):
+            show = getattr(self, self.flag('qr_reload'), self.master_qr_code)
+        else:
+            show = self.console_qr_code
+        return show(uuid, status, qrcode)
 
     def _not_logged_in_text(self) -> str:
         return self._("WeChat is not logged in yet, waiting for a QR code scan.")

@@ -3,7 +3,7 @@ import time
 from unittest.mock import Mock
 
 import pytest
-from ehforwarderbot import coordinator
+from ehforwarderbot import MsgType, coordinator
 from ehforwarderbot.exceptions import EFBChatNotFound, EFBMessageError
 from test_reauth import make_bot, recall_of_sent_message, text_message
 
@@ -11,6 +11,12 @@ import efb_wechat_slave
 from efb_wechat_slave import WeChatChannel
 
 NOT_LOGGED_IN = "WeChat is not logged in yet, waiting for a QR code scan."
+
+
+def join_first_login():
+    for thread in threading.enumerate():
+        if thread.name == "EWS first login thread":
+            thread.join(5)
 
 
 def message():
@@ -107,6 +113,7 @@ def test_stopping_while_waiting_for_scan_leaves_the_login_alone(start_channel):
     channel.stop_polling()
     polling.join(5)
     scanned.set()
+    join_first_login()
 
     assert not polling.is_alive()
     bot.start.assert_not_called()
@@ -130,3 +137,72 @@ def test_failure_before_any_qr_code_stops_the_start(start_channel):
 
     with pytest.raises(ConnectionError):
         start_channel(bot_factory)
+
+
+def sent_to_master(count=None):
+    """What was sent to the master, once ``count`` messages (if given) are in."""
+    deadline = time.monotonic() + 5
+    while count is not None and coordinator.send_message.call_count < count:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+    return [call.args[0] for call in coordinator.send_message.call_args_list]
+
+
+def test_qr_codes_of_the_first_login_reach_the_master_in_one_message_and_a_note_follows(start_channel):
+    scanned = threading.Event()
+
+    def bot_factory(bot, qr_callback, **kwargs):
+        qr_callback(uuid="uuid1", status="0")
+        qr_callback(uuid="uuid1", status="408")
+        qr_callback(uuid="uuid2", status="0")
+        qr_callback(uuid="uuid2", status="201")
+        qr_callback(uuid="uuid2", status="200")
+        scanned.wait(5)
+        return bot
+
+    channel, _ = start_channel(bot_factory)
+    picture, expired, renewed, confirm, scan = sent_to_master(5)
+    assert picture.type == MsgType.Image
+    assert not picture.edit
+    for update in (expired, renewed):
+        assert update.type == MsgType.Image
+        assert update.edit and update.edit_media
+        assert update.uid == picture.uid
+        assert update.chat == channel.user_auth_chat
+    assert confirm.text == "Confirm on your phone."
+    assert scan.text == "Scanned successfully, loading contacts…"
+
+    scanned.set()
+    note = sent_to_master(6)[-1]
+    assert note.text == "Successfully logged in."
+
+
+def test_qr_codes_stay_in_the_log_when_the_flag_says_so(start_channel, tmp_path):
+    (tmp_path / "config.yaml").write_text("flags:\n  qr_reload: console_qr_code\n")
+
+    def bot_factory(bot, qr_callback, **kwargs):
+        qr_callback(uuid="uuid", status="0")
+        return bot
+
+    start_channel(bot_factory)
+    # Only the note once logged in.
+    assert [m.text for m in sent_to_master(1)] == ["Successfully logged in."]
+
+
+def test_qr_code_before_the_master_exists_goes_to_the_log_only(start_channel, monkeypatch):
+    monkeypatch.delattr(coordinator, "master")
+
+    def bot_factory(bot, qr_callback, **kwargs):
+        qr_callback(uuid="uuid", status="0")
+        return bot
+
+    channel, _ = start_channel(bot_factory)
+    join_first_login()
+    assert channel._logged_in.is_set()
+    coordinator.send_message.assert_not_called()
+
+
+def test_saved_session_start_sends_no_note(start_channel):
+    start_channel(lambda bot, **kwargs: bot)
+    join_first_login()
+    coordinator.send_message.assert_not_called()
