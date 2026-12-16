@@ -176,15 +176,53 @@ class WeChatChannel(SlaveChannel):
 
         self.qr_uuid: Tuple[str, int] = ('', 0)
         self.master_qr_picture_id: Optional[str] = None
-
-        self.authenticate('console_qr_code', first_start=True)
-
-        # Managers
-        self.slave_message: SlaveMessageManager = SlaveMessageManager(self)
-        self.chats: ChatManager = ChatManager(self)
         self.user_auth_chat = SystemChat(channel=self,
                                          name=self._("EWS User Auth"),
                                          uid=ChatID("__ews_user_auth__"))
+
+        # Set once logged in, with the managers below ready.
+        self._logged_in = threading.Event()
+        # Set once the first login shows a QR code or ends.
+        self._start_released = threading.Event()
+        failure = []
+        threading.Thread(target=self._first_login, args=(failure,),
+                         name="EWS first login thread", daemon=True).start()
+        # A saved session is logged in before EFB goes on starting, as before,
+        # but a QR code waits for its scan without holding up other channels.
+        self._start_released.wait()
+        if failure:
+            raise failure[0]
+
+    def _first_login(self, failure):
+        """Log in for the first time, then set up the managers.
+
+        A failure before any QR code is shown is put in ``failure`` for
+        ``__init__`` to raise. Once a QR code is shown EFB goes on starting,
+        so a later failure is only logged and reported.
+        """
+        try:
+            self.authenticate('_first_login_qr_code', first_start=True)
+            # Managers
+            self.slave_message: SlaveMessageManager = SlaveMessageManager(self)
+            self.chats: ChatManager = ChatManager(self)
+            self._logged_in.set()
+        except Exception as e:
+            if not self._start_released.is_set():
+                failure.append(e)
+                return
+            self.logger.exception("Failed to log in.")
+            self._notify_master(self._(
+                "Failed to log in to WeChat: {error}\nRestart EFB to try again.").format(error=e))
+        finally:
+            self._start_released.set()
+
+    def _first_login_qr_code(self, uuid, status, qrcode=None):
+        """Show the QR code of the first login and let EFB go on starting."""
+        self._start_released.set()
+        return self.console_qr_code(uuid, status, qrcode)
+
+    def _not_logged_in_text(self) -> str:
+        return self._("WeChat is not logged in yet, waiting for a QR code scan.")
 
     def load_config(self):
         """
@@ -315,8 +353,11 @@ class WeChatChannel(SlaveChannel):
         the previous session as usual.
 
         Raises:
-            EFBMessageError: If the new session is not ready in time.
+            EFBMessageError: If not logged in yet, or if the new session
+                is not ready in time.
         """
+        if not self._logged_in.is_set():
+            raise EFBMessageError(self._not_logged_in_text())
         if not self.done_reauth.wait(self.REAUTH_WAIT_TIMEOUT):
             raise EFBMessageError(
                 self._("WeChat is re-logging in, please retry later."))
@@ -477,6 +518,10 @@ class WeChatChannel(SlaveChannel):
         coordinator.send_message(msg)
 
     def poll(self):
+        # The first login may still be waiting for its QR code to be scanned.
+        while not self._logged_in.wait(1):
+            if self._stop_polling_event.is_set():
+                return
         self.bot.start()
         # Scheduled here for the first login, once the master channel is ready.
         self._schedule_session_notice(self.bot)
@@ -757,6 +802,8 @@ class WeChatChannel(SlaveChannel):
             raise EFBOperationNotSupported()
 
     def get_chat_picture(self, chat: Chat) -> BinaryIO:
+        if not self._logged_in.is_set():
+            raise EFBOperationNotSupported(self._not_logged_in_text())
         uid = chat.uid
         if uid in wxpy.Chat.SYSTEM_ACCOUNTS:
             wxpy_chat: wxpy.Chat = wxpy.Chat(
@@ -784,6 +831,8 @@ class WeChatChannel(SlaveChannel):
                   "Usage:\n    {function_name} [-r]\n"
                   "    -r: Refresh list"))
     def get_chat_list(self, param: str = "") -> str:
+        if not self._logged_in.is_set():
+            return self._not_logged_in_text()
         refresh = False
         if param:
             if param == "-r":
@@ -821,6 +870,8 @@ class WeChatChannel(SlaveChannel):
                   "    id: Chat ID, available from \"Show chat list\".\n"
                   "    alias: Alias. Leave empty to delete alias."))
     def set_alias(self, r_param: str = "") -> str:
+        if not self._logged_in.is_set():
+            return self._not_logged_in_text()
         if r_param:
             param = r_param.split(maxsplit=1)
             if len(param) == 1:
@@ -850,6 +901,8 @@ class WeChatChannel(SlaveChannel):
            desc=_("Log out from WeChat and try to log in again.\n"
                   "Usage: {function_name}"))
     def force_log_out(self, _: str = "") -> str:
+        if not self._logged_in.is_set():
+            return self._not_logged_in_text()
         self.bot.logout()
         self.exit_callback()
         return self._("Done.")
@@ -857,6 +910,8 @@ class WeChatChannel(SlaveChannel):
     # region [Command functions]
 
     def reauth(self, command=False):
+        if not self._logged_in.is_set():
+            return self._not_logged_in_text()
         # Remove wxpy.pkl if last edited earlier than 5 minutes ago.
         last_session = efb_utils.get_data_path(self.channel_id) / "wxpy.pkl"
         if (time.time() - last_session.stat().st_mtime) < (5 * 60):
@@ -946,9 +1001,13 @@ class WeChatChannel(SlaveChannel):
         """
         Get all chats available from WeChat
         """
+        if not self._logged_in.is_set():
+            return []
         return self.chats.get_chats()
 
     def get_chat(self, chat_uid: str) -> Chat:
+        if not self._logged_in.is_set():
+            raise EFBChatNotFound()
         chat = self.chats.search_chat(uid=chat_uid)
         if not chat:
             raise EFBChatNotFound()
@@ -958,7 +1017,8 @@ class WeChatChannel(SlaveChannel):
     def stop_polling(self):
         self._cancel_contact_refresh()
         self._cancel_session_notice()
-        self.bot.cleanup()
+        if self._logged_in.is_set():
+            self.bot.cleanup()
         if not self._stop_polling_event.is_set():
             self._stop_polling_event.set()
         else:

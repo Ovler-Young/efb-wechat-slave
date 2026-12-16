@@ -41,6 +41,8 @@ def make_channel(monkeypatch, tmp_path, bot_factory):
     channel.qr_uuid = ("", 0)
     channel.done_reauth = threading.Event()
     channel.done_reauth.set()
+    channel._logged_in = threading.Event()
+    channel._logged_in.set()
     channel.user_auth_chat = SimpleNamespace(other=object())
     channel.bot = make_bot("old")
     channel.slave_message = Mock()

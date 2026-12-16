@@ -48,6 +48,8 @@ def channel(monkeypatch, tmp_path):
     channel.qr_uuid = ("", 0)
     channel.done_reauth = threading.Event()
     channel.done_reauth.set()
+    channel._logged_in = threading.Event()
+    channel._logged_in.set()
     channel._stop_polling_event = threading.Event()
     channel.user_auth_chat = SimpleNamespace(other=object())
     channel.slave_message = Mock()
