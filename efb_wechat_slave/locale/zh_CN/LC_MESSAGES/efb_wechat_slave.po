@@ -638,3 +638,12 @@ msgstr "微信已登录 {days} 天。微信通常会在登录 {limit} 天后结�
 #, python-brace-format
 msgid "This session lasted {days} days and {hours} hours."
 msgstr "本次登录持续了 {days} 天 {hours} 小时。"
+
+#: efb_wechat_slave/__init__.py:215
+#, python-brace-format
+msgid "Failed to log in to WeChat: {error}\nRestart EFB to try again."
+msgstr "微信登录失败：{error}\n请重启 EFB 后重试。"
+
+#: efb_wechat_slave/__init__.py:225
+msgid "WeChat is not logged in yet, waiting for a QR code scan."
+msgstr "微信尚未登录，正在等待扫描二维码。"

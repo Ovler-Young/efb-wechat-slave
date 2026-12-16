@@ -616,3 +616,12 @@ msgstr ""
 #, python-brace-format
 msgid "This session lasted {days} days and {hours} hours."
 msgstr ""
+
+#: efb_wechat_slave/__init__.py:215
+#, python-brace-format
+msgid "Failed to log in to WeChat: {error}\nRestart EFB to try again."
+msgstr "Gagal masuk ke WeChat: {error}\nMulai ulang EFB untuk mencoba lagi."
+
+#: efb_wechat_slave/__init__.py:225
+msgid "WeChat is not logged in yet, waiting for a QR code scan."
+msgstr "WeChat belum masuk, menunggu pemindaian kode QR."
