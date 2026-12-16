@@ -155,16 +155,18 @@ def test_qr_codes_of_the_first_login_reach_the_master_in_one_message_and_a_note_
         qr_callback(uuid="uuid1", status="0")
         qr_callback(uuid="uuid1", status="408")
         qr_callback(uuid="uuid2", status="0")
-        qr_callback(uuid="uuid2", status="201")
-        qr_callback(uuid="uuid2", status="200")
+        qr_callback(uuid="uuid2", status="408")
+        qr_callback(uuid="uuid3", status="0")
+        qr_callback(uuid="uuid3", status="201")
+        qr_callback(uuid="uuid3", status="200")
         scanned.wait(5)
         return bot
 
     channel, _ = start_channel(bot_factory)
-    picture, expired, renewed, confirm, scan = sent_to_master(5)
+    picture, renewed, again, confirm, scan = sent_to_master(5)
     assert picture.type == MsgType.Image
     assert not picture.edit
-    for update in (expired, renewed):
+    for update in (renewed, again):
         assert update.type == MsgType.Image
         assert update.edit and update.edit_media
         assert update.uid == picture.uid
@@ -175,6 +177,56 @@ def test_qr_codes_of_the_first_login_reach_the_master_in_one_message_and_a_note_
     scanned.set()
     note = sent_to_master(6)[-1]
     assert note.text == "Successfully logged in."
+
+
+def test_expired_qr_code_is_not_sent_before_the_next_one_that_follows_at_once(start_channel, monkeypatch):
+    # The master channel logs a message it sent only a moment later, so a
+    # second message sent right after the first one cannot edit it. The first
+    # code goes to the log before the master exists, and the first message
+    # the master gets must not be followed at once by another.
+    monkeypatch.delattr(coordinator, "master")
+    scanned = threading.Event()
+    second_code_sent = threading.Event()
+
+    def bot_factory(bot, qr_callback, **kwargs):
+        qr_callback(uuid="uuid1", status="0")
+        monkeypatch.setattr(coordinator, "master", object(), raising=False)
+        qr_callback(uuid="uuid1", status="408")
+        assert coordinator.send_message.call_count == 0
+        qr_callback(uuid="uuid2", status="0")
+        second_code_sent.set()
+        scanned.wait(5)
+        return bot
+
+    start_channel(bot_factory)
+    assert second_code_sent.wait(5)
+    picture, = sent_to_master(1)
+    assert picture.type == MsgType.Image
+    assert not picture.edit
+    assert coordinator.send_message.call_count == 1
+    scanned.set()
+    join_first_login()
+
+
+def test_qr_codes_of_a_push_login_are_sent_although_only_expiry_calls_come(start_channel):
+    scanned = threading.Event()
+
+    def bot_factory(bot, qr_callback, **kwargs):
+        qr_callback(uuid="uuid1", status="408")
+        qr_callback(uuid="uuid2", status="408")
+        qr_callback(uuid="uuid3", status="408")
+        scanned.wait(5)
+        return bot
+
+    start_channel(bot_factory)
+    picture, renewed, again = sent_to_master(3)
+    assert picture.type == MsgType.Image
+    assert not picture.edit
+    for update in (renewed, again):
+        assert update.edit and update.edit_media
+        assert update.uid == picture.uid
+    scanned.set()
+    join_first_login()
 
 
 def test_qr_codes_stay_in_the_log_when_the_flag_says_so(start_channel, tmp_path):

@@ -292,7 +292,15 @@ class WeChatChannel(SlaveChannel):
         status = int(status)
         if self.qr_uuid == (uuid, status):
             return
+        shown_uuid = self.qr_uuid[0]
         self.qr_uuid = (uuid, status)
+        if status in (400, 408) and shown_uuid == uuid:
+            # The code shown already expired and the next one follows a
+            # second later. The master channel logs a sent message a moment
+            # after sending it, so the next code would not find this one to
+            # edit and would be sent as a second message. A code seen for the
+            # first time is still sent: a push login has no other call.
+            return
 
         msg = Message(
             uid=f"ews_auth_{uuid}_{status}_{uuid4()}",
