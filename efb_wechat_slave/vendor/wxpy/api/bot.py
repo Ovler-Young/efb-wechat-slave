@@ -582,6 +582,14 @@ class Bot(object):
     def cleanup(self):
         logger.info('{}: cleanup started'.format(self))
 
+        # Save hot reload status first: once polling stops, the polling
+        # thread may log out and clear the cookies and contacts at any time.
+        if self.core.useHotReload:
+            try:
+                self.dump_login_status()
+            except Exception as e:
+                logger.warning('Error dumping login status: {}'.format(e))
+
         # Set alive to False first to signal all loops to stop
         self.alive = False
         self.is_listening = False
@@ -606,13 +614,6 @@ class Bot(object):
                 self.core.msgList.get_nowait()
             except queue.Empty:
                 break
-
-        # Save hot reload status if enabled
-        if self.core.useHotReload:
-            try:
-                self.dump_login_status()
-            except Exception as e:
-                logger.warning('Error dumping login status: {}'.format(e))
 
         # Clean up temp directory
         try:
