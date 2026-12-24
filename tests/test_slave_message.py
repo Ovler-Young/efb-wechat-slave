@@ -62,7 +62,7 @@ def receive_sticker(monkeypatch):
     send_message = Mock()
     monkeypatch.setattr(coordinator, 'send_message', send_message)
 
-    def receive(content, answer, has_product_id=0):
+    def receive(content, answer, has_product_id=0, **fields):
         def get_file(path):
             assert content, 'Requested a sticker with an empty Content'
             if isinstance(answer, Exception):
@@ -71,7 +71,7 @@ def receive_sticker(monkeypatch):
 
         manager.wechat_sticker_msg(SimpleNamespace(
             id='42', type=STICKER, file_size='', file_name='sticker.gif', get_file=get_file,
-            raw={'MsgType': 47, 'Content': content, 'HasProductId': has_product_id}))
+            raw={'MsgType': 47, 'Content': content, 'HasProductId': has_product_id, **fields}))
         send_message.assert_called_once()
         return send_message.call_args[0][0]
 
@@ -97,7 +97,27 @@ def test_sticker_without_a_picture_is_named_and_logged(
     efb_msg = receive_sticker(content, answer, has_product_id)
 
     assert (efb_msg.type, efb_msg.text, efb_msg.file) == (MsgType.Unsupported, text, None)
-    assert caplog.messages == ['[42] Sticker not received. ' + reason]
+    assert len(caplog.messages) == 1
+    assert caplog.messages[0].startswith('[42] Sticker not received. ' + reason + ', fields: ')
+
+
+@pytest.mark.parametrize('content, attributes', [
+    ('<msg><emoji cdnurl="PRIVATE" type="2" md5="d41d" len="7" productid="" aeskey="PRIVATE"/></msg>',
+     ", Content.cdnurl, Content.type='2', Content.md5='d41d', Content.len='7', Content.productid='', Content.aeskey"),
+    ('<msg><emoji cdnurl="PRIVATE" md5="PRIVATE', ''),
+    ('<msg><emoji md5="\ud83d"/></msg>', ''),
+])
+def test_failed_sticker_is_logged_with_its_ids_but_nothing_private(receive_sticker, caplog, content, attributes):
+    efb_msg = receive_sticker(
+        content, b'', MsgId='41', NewMsgId=42, FromUserName='PRIVATE', ImgStatus=2, MediaId='', Ticket='PRIVATE',
+        AppInfo={'AppID': 'PRIVATE', 'Type': 0}, RecommendInfo={'NickName': 'PRIVATE', 'Sex': 0},
+        User={'NickName': 'PRIVATE'}, Type='Sticker', Text=print, FileName='x.gif', ActualUserName='PRIVATE',
+        ActualNickName='PRIVATE', IsAt=True)
+
+    assert efb_msg.text == FAILED
+    assert caplog.messages[0].split(', fields: ')[1] == (
+        "MsgType=47, Content, MsgId='41', NewMsgId=42, FromUserName, ImgStatus=2, Ticket, AppInfo.AppID, "
+        "RecommendInfo.NickName" + attributes)
 
 
 @pytest.mark.parametrize('frames, msg_type', [(1, MsgType.Sticker), (2, MsgType.Animation)])

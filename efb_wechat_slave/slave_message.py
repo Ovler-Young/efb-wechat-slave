@@ -486,6 +486,29 @@ class SlaveMessageManager:
 
         return efb_msg
 
+    # Fields itchat adds to a message or overwrites, so they do not tell what WeChat sent.
+    ITCHAT_FIELDS = ('User', 'Type', 'Text', 'FileName', 'ActualUserName', 'ActualNickName', 'IsAt')
+    # Ids and flags of a sticker. Only these are logged with their values, as others can be private.
+    STICKER_IDS = ('MsgId', 'NewMsgId', 'MsgType', 'AppMsgType', 'HasProductId', 'MediaId', 'ImgStatus',
+                   'Content.md5', 'Content.productid', 'Content.type', 'Content.len')
+
+    def describe_sticker(self, raw: dict) -> str:
+        """Names of the fields WeChat filled in and of the sticker's XML attributes, with the values of STICKER_IDS."""
+        fields: Dict[str, object] = {}
+        for name, value in raw.items():
+            if name in self.ITCHAT_FIELDS:
+                continue
+            if isinstance(value, dict):
+                fields.update({f'{name}.{key}': nested for key, nested in value.items() if nested})
+            elif value:
+                fields[name] = value
+        try:
+            for sticker in ETree.fromstring(raw['Content']).iter('emoji'):
+                fields.update({f'Content.{name}': value for name, value in sticker.items()})
+        except (ETree.ParseError, ValueError):
+            pass  # Empty or broken: the sticker is still reported, without its attributes.
+        return ', '.join(f'{name}={value!r}' if name in self.STICKER_IDS else name for name, value in fields.items())
+
     @Decorators.wechat_msg_meta
     def wechat_sticker_msg(self, msg: wxpy.Message) -> Message:
         efb_msg = Message(type=MsgType.Sticker)
@@ -512,8 +535,9 @@ class SlaveMessageManager:
                 # Only the kind of error: its text can hold the address, and with it the session key.
                 answer = type(e).__name__
             from_shop = msg.raw.get('HasProductId')
-            self.logger.warning("[%s] Sticker not received. HasProductId: %s, length of Content: %d, answer: %s",
-                                msg.id, from_shop, len(msg.raw['Content']), answer)
+            self.logger.warning("[%s] Sticker not received. HasProductId: %s, length of Content: %d, answer: %s, "
+                                "fields: %s", msg.id, from_shop, len(msg.raw['Content']), answer,
+                                self.describe_sticker(msg.raw))
             if from_shop:
                 efb_msg.text += self._("[WeChat does not pass stickers from its sticker shop to web logins, "
                                        "please check your phone.]")
