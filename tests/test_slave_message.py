@@ -1,6 +1,17 @@
+import io
+import logging
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 from xml.etree import ElementTree as ETree
 
+import pytest
+from ehforwarderbot import MsgType, coordinator
+from PIL import Image
+
 from efb_wechat_slave.slave_message import SlaveMessageManager
+from efb_wechat_slave.vendor.wxpy.api.consts import STICKER
 
 
 def test_slave_message_get_node_text():
@@ -21,9 +32,6 @@ def test_slave_message_get_node_text():
 
 
 def test_sharing_chat_record_preview():
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
     manager = SlaveMessageManager.__new__(SlaveMessageManager)
     manager.logger = Mock()
     manager._ = lambda text: text
@@ -39,3 +47,61 @@ def test_sharing_chat_record_preview():
         '群聊的聊天记录\n\n甲: hello\n乙: [图片]\n\n'
         '[Chat record preview. Open WeChat to view the full record.]'
     )
+
+
+@pytest.fixture
+def receive_sticker(monkeypatch):
+    """Receive a sticker for which WeChat gives ``answer``. Returns what is sent to the master channel."""
+    manager = SlaveMessageManager.__new__(SlaveMessageManager)
+    manager.channel = SimpleNamespace(_stop_polling_event=threading.Event())
+    manager.logger = logging.getLogger('efb_wechat_slave.slave_message')
+    manager._ = lambda text: text
+    manager.get_chat_and_author = lambda msg: (Mock(), Mock())
+    monkeypatch.setattr(coordinator, 'master', object(), raising=False)
+    send_message = Mock()
+    monkeypatch.setattr(coordinator, 'send_message', send_message)
+
+    def receive(content, answer, has_product_id=0):
+        def get_file(path):
+            assert content, 'Requested a sticker with an empty Content'
+            Path(path).write_bytes(answer)
+
+        manager.wechat_sticker_msg(SimpleNamespace(
+            id='42', type=STICKER, file_size='', file_name='sticker.gif', get_file=get_file,
+            raw={'MsgType': 47, 'Content': content, 'HasProductId': has_product_id}))
+        send_message.assert_called_once()
+        return send_message.call_args[0][0]
+
+    return receive
+
+
+FAILED = '[Failed to download the sticker, please check your phone.]'
+FROM_SHOP = '[WeChat does not pass stickers from its sticker shop to web logins, please check your phone.]'
+
+
+@pytest.mark.parametrize('content, answer, has_product_id, text, reason', [
+    ('', None, 1, FROM_SHOP, 'HasProductId: 1, length of Content: 0, answer: not requested'),
+    ('', None, 0, FAILED, 'HasProductId: 0, length of Content: 0, answer: not requested'),
+    ('<msg/>', b'', 0, FAILED, 'HasProductId: 0, length of Content: 6, answer: 0 bytes'),
+    ('<msg/>', b'<!DOCTYPE html><html></html>', 0, FAILED,
+     'HasProductId: 0, length of Content: 6, answer: 28 bytes, text/html'),
+])
+def test_sticker_without_a_picture_is_named_and_logged(
+        receive_sticker, caplog, content, answer, has_product_id, text, reason):
+    efb_msg = receive_sticker(content, answer, has_product_id)
+
+    assert (efb_msg.type, efb_msg.text, efb_msg.file) == (MsgType.Unsupported, text, None)
+    assert caplog.messages == ['[42] Sticker not received. ' + reason]
+
+
+@pytest.mark.parametrize('frames, msg_type', [(1, MsgType.Sticker), (2, MsgType.Animation)])
+def test_sticker_with_a_picture_is_sent(receive_sticker, caplog, frames, msg_type):
+    first, *rest = [Image.new('L', (8, 8), color) for color in (0, 255)[:frames]]
+    gif = io.BytesIO()
+    first.save(gif, 'GIF', save_all=True, append_images=rest)
+
+    efb_msg = receive_sticker('<msg/>', gif.getvalue())
+
+    assert (efb_msg.type, efb_msg.text, efb_msg.mime) == (msg_type, '', 'image/gif')
+    assert efb_msg.file is not None
+    assert not caplog.messages
