@@ -536,9 +536,9 @@ class SlaveMessageManager:
                 # Only the kind of error: its text can hold the address, and with it the session key.
                 answer = type(e).__name__
             from_shop = msg.raw.get('HasProductId')
-            self.logger.warning("[%s] Sticker not received. HasProductId: %s, length of Content: %d, answer: %s, "
-                                "fields: %s", msg.id, from_shop, len(msg.raw['Content']), answer,
-                                self.describe_sticker(msg.raw))
+            self.logger.error("[%s] Sticker not received. HasProductId: %s, length of Content: %d, answer: %s, "
+                              "fields: %s", msg.id, from_shop, len(msg.raw['Content']), answer,
+                              self.describe_sticker(msg.raw))
             if from_shop:
                 efb_msg.text += self._("[WeChat does not pass stickers from its sticker shop to web logins, "
                                        "please check your phone.]")

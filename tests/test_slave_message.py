@@ -97,7 +97,7 @@ def test_sticker_without_a_picture_is_named_and_logged(
     efb_msg = receive_sticker(content, answer, has_product_id)
 
     assert (efb_msg.type, efb_msg.text, efb_msg.file) == (MsgType.Unsupported, text, None)
-    assert len(caplog.messages) == 1
+    assert [record.levelname for record in caplog.records] == ['ERROR']
     assert caplog.messages[0].startswith('[42] Sticker not received. ' + reason + ', fields: ')
 
 
