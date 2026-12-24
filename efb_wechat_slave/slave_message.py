@@ -504,7 +504,8 @@ class SlaveMessageManager:
                 fields[name] = value
         try:
             for sticker in ETree.fromstring(raw['Content']).iter('emoji'):
-                fields.update({f'Content.{name}': value for name, value in sticker.items()})
+                # A namespace is part of the name, as "{address}name", and the address can be private.
+                fields.update({'Content.' + name.split('}')[-1]: value for name, value in sticker.items()})
         except (ETree.ParseError, ValueError):
             pass  # Empty or broken: the sticker is still reported, without its attributes.
         return ', '.join(f'{name}={value!r}' if name in self.STICKER_IDS else name for name, value in fields.items())

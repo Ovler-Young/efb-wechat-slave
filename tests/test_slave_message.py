@@ -104,6 +104,7 @@ def test_sticker_without_a_picture_is_named_and_logged(
 @pytest.mark.parametrize('content, attributes', [
     ('<msg><emoji cdnurl="PRIVATE" type="2" md5="d41d" len="7" productid="" aeskey="PRIVATE"/></msg>',
      ", Content.cdnurl, Content.type='2', Content.md5='d41d', Content.len='7', Content.productid='', Content.aeskey"),
+    ('<msg xmlns:a="http://PRIVATE"><emoji a:key="PRIVATE" md5="d41d"/></msg>', ", Content.key, Content.md5='d41d'"),
     ('<msg><emoji cdnurl="PRIVATE" md5="PRIVATE', ''),
     ('<msg><emoji md5="\ud83d"/></msg>', ''),
 ])
