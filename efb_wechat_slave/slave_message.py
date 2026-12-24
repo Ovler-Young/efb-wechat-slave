@@ -489,19 +489,33 @@ class SlaveMessageManager:
     @Decorators.wechat_msg_meta
     def wechat_sticker_msg(self, msg: wxpy.Message) -> Message:
         efb_msg = Message(type=MsgType.Sticker)
+        answer = "not requested"
         try:
             if msg.raw['MsgType'] == 47 and not msg.raw['Content']:
                 raise EOFError
             if msg.file_size == 0:
                 raise EOFError
-            efb_msg.path, efb_msg.mime, efb_msg.file = self.save_file(msg)
-            efb_msg.filename = msg.file_name
+            answer = "0 bytes"
+            path, mime, file = self.save_file(msg)
             # ^ Also throws EOFError
+            if not mime.startswith('image/'):
+                answer = f"{path.stat().st_size} bytes, {mime}"
+                file.close()
+                raise EOFError
+            efb_msg.path, efb_msg.mime, efb_msg.file = path, mime, file
+            efb_msg.filename = msg.file_name
             if 'gif' in efb_msg.mime and Image.open(efb_msg.path).is_animated:
                 efb_msg.type = MsgType.Animation
             efb_msg.text = ""
         except EOFError:
-            efb_msg.text += self._("[Failed to download the sticker, please check your phone.]")
+            from_shop = msg.raw.get('HasProductId')
+            self.logger.warning("[%s] Sticker not received. HasProductId: %s, length of Content: %d, answer: %s",
+                                msg.id, from_shop, len(msg.raw['Content']), answer)
+            if from_shop:
+                efb_msg.text += self._("[WeChat does not pass stickers from its sticker shop to web logins, "
+                                       "please check your phone.]")
+            else:
+                efb_msg.text += self._("[Failed to download the sticker, please check your phone.]")
             efb_msg.type = MsgType.Unsupported
 
         return efb_msg

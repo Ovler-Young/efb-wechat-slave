@@ -425,6 +425,10 @@ msgstr "[圖片無法接收，請轉到手機微信查看]"
 msgid "[Failed to download the sticker, please check your phone.]"
 msgstr "[表情圖片無法接收，請轉到手機微信查看]"
 
+#: efb_wechat_slave/slave_message.py:515
+msgid "[WeChat does not pass stickers from its sticker shop to web logins, please check your phone.]"
+msgstr "[微信不向網頁版提供表情商店裡的表情，請轉到手機微信查看]"
+
 #: efb_wechat_slave/slave_message.py:438
 #, python-brace-format
 msgid "{file_name} sent via {app_name}"
