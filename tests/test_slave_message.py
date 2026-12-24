@@ -7,6 +7,7 @@ from unittest.mock import Mock
 from xml.etree import ElementTree as ETree
 
 import pytest
+import requests
 from ehforwarderbot import MsgType, coordinator
 from PIL import Image
 
@@ -64,6 +65,8 @@ def receive_sticker(monkeypatch):
     def receive(content, answer, has_product_id=0):
         def get_file(path):
             assert content, 'Requested a sticker with an empty Content'
+            if isinstance(answer, Exception):
+                raise answer
             Path(path).write_bytes(answer)
 
         manager.wechat_sticker_msg(SimpleNamespace(
@@ -85,6 +88,9 @@ FROM_SHOP = '[WeChat does not pass stickers from its sticker shop to web logins,
     ('<msg/>', b'', 0, FAILED, 'HasProductId: 0, length of Content: 6, answer: 0 bytes'),
     ('<msg/>', b'<!DOCTYPE html><html></html>', 0, FAILED,
      'HasProductId: 0, length of Content: 6, answer: 28 bytes, text/html'),
+    ('<msg/>', requests.ReadTimeout('address of the request'), 0, FAILED,
+     'HasProductId: 0, length of Content: 6, answer: ReadTimeout'),
+    ('<msg/>', b'GIF89a', 0, FAILED, 'HasProductId: 0, length of Content: 6, answer: UnidentifiedImageError'),
 ])
 def test_sticker_without_a_picture_is_named_and_logged(
         receive_sticker, caplog, content, answer, has_product_id, text, reason):

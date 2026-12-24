@@ -502,12 +502,15 @@ class SlaveMessageManager:
                 answer = f"{path.stat().st_size} bytes, {mime}"
                 file.close()
                 raise EOFError
+            if 'gif' in mime and Image.open(path).is_animated:
+                efb_msg.type = MsgType.Animation
             efb_msg.path, efb_msg.mime, efb_msg.file = path, mime, file
             efb_msg.filename = msg.file_name
-            if 'gif' in efb_msg.mime and Image.open(efb_msg.path).is_animated:
-                efb_msg.type = MsgType.Animation
             efb_msg.text = ""
-        except EOFError:
+        except Exception as e:
+            if not isinstance(e, EOFError):
+                # Only the kind of error: its text can hold the address, and with it the session key.
+                answer = type(e).__name__
             from_shop = msg.raw.get('HasProductId')
             self.logger.warning("[%s] Sticker not received. HasProductId: %s, length of Content: %d, answer: %s",
                                 msg.id, from_shop, len(msg.raw['Content']), answer)
