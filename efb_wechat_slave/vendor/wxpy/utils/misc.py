@@ -12,6 +12,7 @@ from functools import wraps
 
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from ..compatible import PY2
 from ..exceptions import ResponseError
@@ -263,14 +264,14 @@ def get_receiver(receiver=None):
         raise TypeError('expected Chat, Bot, str, True or None')
 
 
-def enhance_connection(session, pool_connections=30, pool_maxsize=30, max_retries=30):
+def enhance_connection(session, pool_connections=30, pool_maxsize=30, max_retries=Retry(30, read=1)):
     """
     增强 requests.Session 对象的网络连接性能
 
     :param session: 需增强的 requests.Session 对象
     :param pool_connections: 最大的连接池缓存数量
     :param pool_maxsize: 连接池中的最大连接保存数量
-    :param max_retries: 最大的连接重试次数 (仅处理 DNS 查询, socket 连接，以及连接超时)
+    :param max_retries: 最大的重试次数。默认: 无法建立连接时重试 30 次，建立连接后没有收到回应时只重试 1 次 (POST 请求不重试)
     """
 
     for p in 'http', 'https':

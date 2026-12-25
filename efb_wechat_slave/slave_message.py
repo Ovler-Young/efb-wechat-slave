@@ -25,6 +25,7 @@ from ehforwarderbot.types import MessageID
 from . import constants
 from . import utils as ews_utils
 from .vendor import wxpy
+from .vendor.itchat import config as itchat_config
 from .vendor.wxpy.api import consts
 
 if TYPE_CHECKING:
@@ -670,7 +671,8 @@ class SlaveMessageManager:
                 headers = {'User-Agent': self.bot.user_agent}
                 if app_message == 'thumbnail':
                     params['type'] = 'slave'
-                r = msg.bot.core.s.get(url, params=params, stream=True, headers=headers)
+                r = msg.bot.core.s.get(url, params=params, stream=True, headers=headers,
+                                       timeout=itchat_config.TIMEOUT)
                 for block in r.iter_content(1024):
                     file.write(block)
             elif app_message == 'file':
@@ -685,7 +687,8 @@ class SlaveMessageManager:
                     'webwx_data_ticket': cookies_list['webwx_data_ticket'],
                 }
                 headers = {'User-Agent': self.bot.user_agent}
-                r = msg.bot.core.s.get(url, params=params, stream=True, headers=headers)
+                r = msg.bot.core.s.get(url, params=params, stream=True, headers=headers,
+                                       timeout=itchat_config.TIMEOUT)
                 for block in r.iter_content(1024):
                     file.write(block)
             else:
