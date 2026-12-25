@@ -533,11 +533,9 @@ msgstr "以撤回並重新發送的方式代替編輯消息。預設禁止編輯
 #: efb_wechat_slave/wizard.py:114
 msgid "Behavior to deal with thumbnails when a message shared by 3rd party apps is received.\n\n"
 "-  \"ignore\": Ignore thumbnail\n"
-"-  \"upload\": Upload to public image hosting (https://sm.ms), and output its delete link to the log.\n"
 "-  \"image\": Send thumbnail as image (not recommended)."
 msgstr "在收到第三方合作應用分享給微信的連結時，其附帶的預覽圖以何種形式發送。\n\n"
 "- \"ignore\"：忽略附帶的縮圖\n"
-"- \"upload\"：將縮圖上傳到公開圖床（https://sm.ms），並在日誌中輸出圖片的刪除連結。\n"
 "- \"image\"：將消息以圖片形式發送（不推薦）"
 
 #: efb_wechat_slave/wizard.py:125

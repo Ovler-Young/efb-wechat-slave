@@ -47,11 +47,8 @@ Changes: See CHANGES file.
 
 保持登陆/运行::
 
-    # 进入 Python 命令行、让程序保持运行
-    embed()
-
-    # 或者仅仅堵塞线程
-    # bot.join()
+    # 堵塞线程
+    bot.join()
 
 
 """
@@ -63,9 +60,9 @@ from .api.bot import Bot
 from .api.chats import Chat, Chats, Friend, Group, Groups, MP, Member, User
 from .api.consts import ATTACHMENT, CARD, FRIENDS, MAP, NOTE, PICTURE, RECORDING, SHARING, SYSTEM, TEXT, VIDEO
 from .api.consts import FEMALE, MALE
-from .api.messages import Article, Message, Messages, SentMessage
+from .api.messages import Article, Message, SentMessage
 from .exceptions import ResponseError
-from .utils import BaseRequest, detect_freq_limit, dont_raise_response_error, embed, ensure_one, mutual_friends
+from .utils import BaseRequest, ensure_one
 from logging import NullHandler
 
 __title__ = 'wxpy'

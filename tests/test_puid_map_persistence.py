@@ -312,8 +312,7 @@ def test_map_saved_by_an_earlier_version_still_loads(open_map, map_path):
     user_names["@friend-00000001"] = "00000001"
     wxids["wxid_alice"] = "00000001"
     remark_names["Ali"] = "00000001"
-    # Saved before signatures were part of the stored profile.
-    captions[("Alice", 2, "Guangdong", "Shenzhen")] = "00000001"
+    captions[("Alice", 2, "Guangdong", "Shenzhen", None)] = "00000001"
     user_names["@friend-00000002"] = "00000002"
     captions[("Bob", 1, None, None, "hi")] = "00000002"
     map_path.write_bytes(

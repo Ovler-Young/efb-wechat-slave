@@ -110,13 +110,11 @@ flags_settings = {
            'disabled by default.'
            )),
     "app_shared_link_mode":
-        ("ignore", 'choices', ['ignore', 'upload', 'image'],
+        ("ignore", 'choices', ['ignore', 'image'],
          _('Behavior to deal with thumbnails when a message shared by 3rd '
            'party apps is received.\n'
            '\n'
            '-  "ignore": Ignore thumbnail\n'
-           '-  "upload": Upload to public image hosting (https://sm.ms), '
-           'and output its delete link to the log.\n'
            '-  "image": Send thumbnail as image (not recommended).'
            )),
     "puid_logs":

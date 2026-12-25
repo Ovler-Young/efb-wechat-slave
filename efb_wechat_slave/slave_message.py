@@ -372,25 +372,9 @@ class SlaveMessageManager:
             text = f"{title}\n{des}\n{url}"
             return self.wechat_shared_image_msg(msg, source, text=text, mode="thumbnail")
         else:
-            image = None
-            if share_mode == "upload":
-                try:
-                    _, _, file = self.save_file(msg, app_message="thumbnail")
-                    r = requests.post("https://sm.ms/api/v2/upload",
-                                      files={"smfile": file},
-                                      headers={"Authorization": "14ac5499cfdd2bb2859e4476d2e5b1d2bad079bf"},
-                                      data={"format": "json"}).json()
-                    if r.get('code', '') == 'success':
-                        image = r['data']['url']
-                        self.logger.info("Delete link for picture of message \"%s\" [%s] is %s.",
-                                         msg.id, title, r['data']['delete'])
-                    else:
-                        self.logger.error("Failed to upload app link message as thumbnail to sm.ms: %s", r)
-                except EOFError as e:
-                    self.logger.error("Failed to download app link message thumbnail: %r", e)
-            elif share_mode != "ignore":
+            if share_mode != "ignore":
                 self.logger.error('Not identified value for flag "app_shared_link_mode". Defaulted to ignore.')
-            return self.wechat_raw_link_msg(msg, title, des, image, url, suffix=via)
+            return self.wechat_raw_link_msg(msg, title, des, None, url, suffix=via)
 
     @Decorators.wechat_msg_meta
     def wechat_raw_link_msg(self, msg: wxpy.Message, title: str, description: str, image: str,

@@ -69,10 +69,7 @@ def wrapped_send(msg_type):
             sent_attrs.update(sent_attrs_from_method)
 
             from ... import SentMessage
-            sent = SentMessage(attributes=sent_attrs)
-            self.bot.messages.append(sent)
-
-            return sent
+            return SentMessage(attributes=sent_attrs)
 
         return wrapped
 
