@@ -393,7 +393,8 @@ def sync_check(self):
             # seems like status of typing, but before I make further achievement code will remain like this
             return '2'
         except:
-            raise
+            # Not a bare raise: looking into e fails for a timeout, and that error would be raised instead.
+            raise e
     r.raise_for_status()
     regx = r'window.synccheck={retcode:"(\d+)",selector:"(\d+)"}'
     pm = re.search(regx, r.text)
