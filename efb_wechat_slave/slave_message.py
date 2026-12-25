@@ -17,6 +17,7 @@ import requests
 from PIL import Image
 
 from ehforwarderbot import Message, MsgType, Chat, coordinator
+from ehforwarderbot.__main__ import exit_event
 from ehforwarderbot.chat import ChatMember, SystemChatMember
 from ehforwarderbot.message import LocationAttribute, LinkAttribute, MessageCommands, MessageCommand, \
     Substitutions
@@ -357,7 +358,11 @@ class SlaveMessageManager:
         efb_msg.text = self._("Via {source}").format(source=source)
         if text:
             efb_msg.text = "%s\n%s" % (text, efb_msg.text)
-        efb_msg.path, efb_msg.mime, efb_msg.file = self.save_file(msg, app_message=mode)
+        try:
+            efb_msg.path, efb_msg.mime, efb_msg.file = self.save_file(msg, app_message=mode)
+        except EOFError:
+            efb_msg.text += "\n" + self._("[Failed to download the picture, please check your phone.]")
+            efb_msg.type = MsgType.Unsupported
         return efb_msg
 
     @Decorators.wechat_msg_meta
@@ -473,7 +478,7 @@ class SlaveMessageManager:
             if msg.file_size == 0:
                 raise EOFError
             answer = "0 bytes"
-            path, mime, file = self.save_file(msg)
+            path, mime, file = self.download_file(msg)
             # ^ Also throws EOFError
             if not mime.startswith('image/'):
                 answer = f"{path.stat().st_size} bytes, {mime}"
@@ -643,6 +648,20 @@ class SlaveMessageManager:
             )
 
     def save_file(self, msg: wxpy.Message, app_message: Optional[str] = None) -> Tuple[Path, str, BinaryIO]:
+        """
+        ``download_file`` for messages that are sent with a text if the file cannot be downloaded: any failure
+        is raised as an EOFError. During a stop of EFB the error is raised as it is, so that nothing is sent.
+        """
+        try:
+            return self.download_file(msg, app_message)
+        except Exception as e:
+            if isinstance(e, EOFError) or exit_event.is_set():
+                raise
+            # Only the kind of error: its text can hold the address, and with it the session key.
+            self.logger.error("[%s] File not received: %s", msg.id, type(e).__name__)
+            raise EOFError('File cannot be downloaded') from e
+
+    def download_file(self, msg: wxpy.Message, app_message: Optional[str] = None) -> Tuple[Path, str, BinaryIO]:
         """
         Args:
             msg: the WXPY message object
