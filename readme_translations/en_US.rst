@@ -63,7 +63,7 @@ Dependencies
 ------------
 
 -  Python >= 3.6
--  EH Forwarder Bot >= 2.0.0
+-  EH Forwarder Bot >= 2.1.0
 -  ffmpeg
 -  libmagic
 -  pillow

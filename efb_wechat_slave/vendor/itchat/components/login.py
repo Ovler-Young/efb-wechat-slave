@@ -10,6 +10,7 @@ except ImportError:
     from http.client import BadStatusLine, RemoteDisconnected
 
 import requests
+from ehforwarderbot.__main__ import exit_event
 from pyqrcode import QRCode
 
 from .. import config, utils
@@ -296,6 +297,10 @@ def start_receiving(self, exitCallback=None, getReceivingFnOnly=False):
         while self.alive:
             try:
                 i = sync_check(self)
+                if exit_event.is_set():
+                    # The master channel now drops new messages. Left on the server,
+                    # they are fetched at the next start.
+                    break
                 if i is None:
                     self.alive = False
                 elif i == '0':
@@ -343,6 +348,9 @@ def start_receiving(self, exitCallback=None, getReceivingFnOnly=False):
                     self.alive = False
                 else:
                     time.sleep(1)
+        if exit_event.is_set():
+            # Keep the cookies: the login may be saved again until EFB has exited.
+            return
         # Only logout if we were properly alive before (not during forced shutdown)
         try:
             self.logout()

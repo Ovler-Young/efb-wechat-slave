@@ -53,7 +53,7 @@ setup(
         "Topic :: Utilities"
     ],
     install_requires=[
-        "ehforwarderbot>=2.0.0",
+        "ehforwarderbot>=2.1.0",
         "python-magic",
         "pillow",
         "pyqrcode",

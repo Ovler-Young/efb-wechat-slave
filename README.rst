@@ -59,7 +59,7 @@ EWS 是兼容 EH Forwarder Bot 的微信从端，基于逆向工程的微�
 --------
 
 -  Python >= 3.6
--  EH Forwarder Bot >= 2.0.0
+-  EH Forwarder Bot >= 2.1.0
 -  ffmpeg
 -  libmagic
 -  pillow
