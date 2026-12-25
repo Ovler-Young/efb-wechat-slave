@@ -6,7 +6,6 @@ import logging
 import re
 import tempfile
 import threading
-import time
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional, Tuple, Dict, BinaryIO, List
@@ -110,54 +109,23 @@ class SlaveMessageManager:
 
                 logger.debug("[%s] Chat: %s, Author: %s", efb_msg.uid, efb_msg.chat, efb_msg.author)
 
-                # Retry mechanism for connection errors
-                max_retries = 3
-                for attempt in range(max_retries):
-                    # Check if shutting down before each attempt
+                # Check again before sending in case shutdown started
+                if self.channel._stop_polling_event.is_set():
+                    logger.debug("[%s] Dropping message as channel is shutting down.", efb_msg.uid)
+                    return
+
+                try:
+                    coordinator.send_message(efb_msg)
+                except Exception:
                     if self.channel._stop_polling_event.is_set():
-                        logger.debug("[%s] Aborting send retry as channel is shutting down.", efb_msg.uid)
+                        logger.debug("[%s] Dropping message due to shutdown during send.", efb_msg.uid)
                         return
+                    raise
 
-                    try:
-                        coordinator.send_message(efb_msg)
-                        break  # Success, exit retry loop
-                    except (ConnectionError, Exception) as e:
-                        # If shutting down, don't retry - just exit
-                        if self.channel._stop_polling_event.is_set():
-                            logger.debug("[%s] Dropping message due to shutdown during send.", efb_msg.uid)
-                            return
-
-                        # Check if it's a connection-related error
-                        error_msg = str(e)
-                        if 'Connection aborted' in error_msg or 'RemoteDisconnected' in error_msg or \
-                           'Remote end closed connection' in error_msg or isinstance(e, ConnectionError):
-                            if attempt < max_retries - 1:
-                                wait_time = (attempt + 1) * 2  # Exponential backoff: 2s, 4s, 6s
-                                logger.warning(
-                                    "[%s] Message is not sent. Connection error occurred (attempt %d/%d): %s. "
-                                    "Retrying in %d seconds...",
-                                    efb_msg.uid, attempt + 1, max_retries, e, wait_time
-                                )
-                                time.sleep(wait_time)
-                            else:
-                                logger.error(
-                                    "[%s] Message is not sent. Failed after %d attempts. Last error: %s",
-                                    efb_msg.uid, max_retries, e
-                                )
-                                raise
-                        else:
-                            # Not a connection error, raise immediately
-                            raise
-                
                 if efb_msg.file:
                     efb_msg.file.close()
 
-            def thread_wrapper(*args, **kwargs):
-                """Run message requests in separate threads to prevent blocking"""
-                threading.Thread(target=wrap_func, args=args, kwargs=kwargs,
-                                 name=f"EWS slave message thread running {func}").run()
-
-            return thread_wrapper
+            return wrap_func
 
     def wechat_msg_register(self):
         self.bot.register(except_self=False, msg_types=consts.TEXT)(self.wechat_text_msg)

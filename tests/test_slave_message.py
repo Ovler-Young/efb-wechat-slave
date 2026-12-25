@@ -1,5 +1,6 @@
 import io
 import logging
+import queue
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,7 +13,9 @@ from ehforwarderbot import MsgType, coordinator
 from PIL import Image
 
 from efb_wechat_slave.slave_message import SlaveMessageManager
-from efb_wechat_slave.vendor.wxpy.api.consts import STICKER
+from efb_wechat_slave.vendor.wxpy import Bot
+from efb_wechat_slave.vendor.wxpy.api.consts import STICKER, TEXT
+from efb_wechat_slave.vendor.wxpy.api.messages import Registered
 
 
 def test_slave_message_get_node_text():
@@ -132,3 +135,35 @@ def test_sticker_with_a_picture_is_sent(receive_sticker, caplog, frames, msg_typ
     assert (efb_msg.type, efb_msg.text, efb_msg.mime) == (msg_type, '', 'image/gif')
     assert efb_msg.file is not None
     assert not caplog.messages
+
+
+@pytest.mark.parametrize('stopping', [False, True])
+def test_failed_send_runs_once_in_its_own_thread_and_is_logged_unless_stopping(monkeypatch, caplog, stopping):
+    bot = Bot.__new__(Bot)
+    bot.core = SimpleNamespace(alive=True)
+    bot.self = SimpleNamespace(name='me')
+    bot.registered = Registered(bot)
+    bot.auto_mark_as_read = False
+    stop = threading.Event()
+    manager = SlaveMessageManager(SimpleNamespace(_=str, bot=bot, flag=Mock(), _stop_polling_event=stop))
+    manager.get_chat_and_author = lambda msg: (Mock(), Mock())
+    error = ConnectionError('Connection aborted.')
+    senders = queue.Queue()
+
+    def send_message(msg):
+        senders.put(threading.current_thread())
+        if stopping:
+            stop.set()
+        raise error
+
+    monkeypatch.setattr(coordinator, 'master', object(), raising=False)
+    monkeypatch.setattr(coordinator, 'send_message', send_message)
+
+    bot._process_message(SimpleNamespace(
+        id='42', type=TEXT, text='hello', is_at=False, raw={}, sender=Mock(), chat=Mock()))
+    sender = senders.get(timeout=5)
+    assert sender is not threading.current_thread()
+    sender.join(10)
+
+    assert senders.empty()
+    assert [(r.levelname, r.exc_info[1]) for r in caplog.records] == ([] if stopping else [('ERROR', error)])
