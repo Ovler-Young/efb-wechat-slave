@@ -5,10 +5,9 @@ from unittest.mock import Mock
 import pytest
 import requests
 from ehforwarderbot import MsgType, coordinator
-from ehforwarderbot.__main__ import exit_event
 from test_cleanup_dump import make_bot
 
-from efb_wechat_slave import WeChatChannel
+from efb_wechat_slave import WeChatChannel, slave_message
 from efb_wechat_slave.chats import ChatManager
 from efb_wechat_slave.slave_message import SlaveMessageManager
 from efb_wechat_slave.vendor import wxpy
@@ -150,9 +149,12 @@ def test_message_is_sent_once_with_its_file_or_a_text(
 
 
 @pytest.mark.parametrize("kind", MESSAGES)
-def test_download_broken_off_by_a_stop_is_not_sent_as_failed(server, bot, receive, sent, kind):
+def test_download_broken_off_by_a_stop_is_not_sent_as_failed(server, bot, receive, sent, monkeypatch, kind):
+    efb_stops = threading.Event()
+    monkeypatch.setattr(slave_message, "exit_event", efb_stops)
+
     def stop():
-        exit_event.set()
+        efb_stops.set()
         bot.cleanup()  # The stop event of the channel is set only after this.
         yield DROP
 
