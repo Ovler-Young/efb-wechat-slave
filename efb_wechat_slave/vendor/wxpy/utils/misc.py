@@ -132,28 +132,6 @@ def prepare_keywords(keywords):
     return map(lambda x: x.lower(), keywords)
 
 
-def match_text(text, keywords):
-    """
-    判断文本内容中是否包含了所有的关键词 (不区分大小写)
-
-    :param text: 文本内容
-    :param keywords: 关键词，可以是空白分割的 str，或是多个精准关键词组成的 list
-    :return: 若包含了所有的关键词则为 True，否则为 False
-    """
-
-    if not text:
-        text = ''
-    else:
-        text = text.lower()
-
-    keywords = prepare_keywords(keywords)
-
-    for kw in keywords:
-        if kw not in text:
-            return False
-    return True
-
-
 def match_attributes(obj, **attributes):
     """
     判断对象是否匹配输入的属性条件

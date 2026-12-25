@@ -16,7 +16,7 @@ from ... import itchat
 
 from ..api.chats import Chat, Chats, Friend, Group, MP, User
 from ..api.consts import SYSTEM
-from ..api.messages import Message, MessageConfig, Messages, Registered
+from ..api.messages import Message, MessageConfig, Registered
 from ..compatible import PY2
 from ..compatible.utils import force_encoded_string_output
 from ..utils import PuidMap
@@ -100,7 +100,6 @@ class Bot(object):
         self.self = User(self.core.loginInfo['User'], self)
         self.file_helper = Chat(wrap_user_name('filehelper'), self)
 
-        self.messages = Messages()
         self.registered = Registered(self)
 
         self.puid_map = None
@@ -533,9 +532,6 @@ class Bot(object):
                     msg = Message(self.core.msgList.get(timeout=0.5), self)
                 except queue.Empty:
                     continue
-
-                if msg.type != SYSTEM:
-                    self.messages.append(msg)
 
                 # noinspection PyBroadException
                 try:

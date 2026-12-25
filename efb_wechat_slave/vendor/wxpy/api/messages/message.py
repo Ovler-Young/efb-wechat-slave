@@ -483,7 +483,7 @@ class Message(object):
                     msg.forward(bot.file_helper, prefix='老板发言')
 
             # 堵塞线程
-            embed()
+            bot.join()
 
         """
 

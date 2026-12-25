@@ -597,8 +597,6 @@ class PuidMap(object):
                 self.log("Local disk - wxids: %s", self.wxids)
                 self.log("Local disk - remark_names: %s", self.remark_names)
                 self.log("Local disk - captions: %s", self.captions)
-                # Migrate old 4-tuple captions to 5-tuple (add signature as None)
-                self._migrate_captions()
         except (ImportError, ModuleNotFoundError) as e:
             # Mitigate the pickling issue of migrating .wxpy to .vendor.wxpy
             if recur:
@@ -608,22 +606,6 @@ class PuidMap(object):
             with open(self.path, 'wb') as f:
                 f.write(src)
             return self.load(recur=True)
-
-    def _migrate_captions(self):
-        """Migrate old 4-tuple captions to 5-tuple format (add signature as None)."""
-        migrated = TwoWayDict()
-        needs_migration = False
-        for caption, puid in self.captions.items():
-            if len(caption) == 4:
-                # Old format: (nick_name, sex, province, city)
-                # New format: (nick_name, sex, province, city, signature)
-                caption = (*caption, None)
-                needs_migration = True
-            migrated[caption] = puid
-        if needs_migration:
-            self.captions = migrated
-            self._nick_index = None
-            self.log("Migrated captions from 4-tuple to 5-tuple format")
 
     @staticmethod
     def get_caption(chat: 'Chat') -> Caption:

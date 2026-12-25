@@ -531,11 +531,9 @@ msgstr "オンにすると、メッセージを編集する際に元のメッセ
 #: efb_wechat_slave/wizard.py:114
 msgid "Behavior to deal with thumbnails when a message shared by 3rd party apps is received.\n\n"
 "-  \"ignore\": Ignore thumbnail\n"
-"-  \"upload\": Upload to public image hosting (https://sm.ms), and output its delete link to the log.\n"
 "-  \"image\": Send thumbnail as image (not recommended)."
 msgstr "サード パーティ製アプリで共有されているメッセージを受信したときにサムネイルを処理する動作。\n\n"
 "- \"ignore\"：サムネイルを無視する\n"
-"- \"upload\"：公開画像ホスティング(https://sm.ms)にアップロードし、削除リンクをログに出力します。\n"
 "- \"image\"：サムネイルを画像として送信します (推奨されません)。"
 
 #: efb_wechat_slave/wizard.py:125

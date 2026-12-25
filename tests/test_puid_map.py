@@ -205,8 +205,8 @@ def test_map_saved_by_an_older_version_still_loads_and_keeps_its_layout(tmp_path
     user_names, captions = TwoWayDict(), TwoWayDict()
     user_names["@previous-alice"] = "a11ce000"
     user_names["@previous-bob"] = "b0b00000"
-    captions[("Alice", 2, "Guangdong", "Shenzhen")] = "a11ce000"
-    captions[("Bob", 1, "Guangdong", "Shenzhen")] = "b0b00000"
+    captions[("Alice", 2, "Guangdong", "Shenzhen", None)] = "a11ce000"
+    captions[("Bob", 1, "Guangdong", "Shenzhen", None)] = "b0b00000"
     with open(path, "wb") as f:
         pickle.dump((user_names, TwoWayDict(), TwoWayDict(), captions), f)
 

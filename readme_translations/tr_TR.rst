@@ -232,9 +232,6 @@ disappear at any time. Use at your own risk.
 
   * ``"ignore"``: Ignore thumbnail
 
-  * ``"upload"``: Upload to public image hosting (https://sm.ms ), and
-    output its delete link to the log.
-
   * ``"image"``: Send thumbnail as image (not recommended).
 
 * ``puid_logs`` *(str)* [Default: ``null``]
