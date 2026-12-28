@@ -1,11 +1,11 @@
 import requests
 
-from . import storage
+from . import browser, storage
 from .components import load_components
 
 
 class Core(object):
-    def __init__(self, user_agent=None):
+    def __init__(self):
         """ init is the only method defined in core.py
             alive is value showing whether core is running
                 - you should call logout method to change it
@@ -24,14 +24,13 @@ class Core(object):
         self.msgList = self.storageClass.msgList
         self.loginInfo = {}
         self.s = requests.Session()
+        for scheme in 'https://', 'http://':
+            self.s.mount(scheme, browser.BrowserAdapter())
         self.uuid = None
         self.functionDict = {'FriendChat': {}, 'GroupChat': {}, 'MpChat': {}}
         self.useHotReload, self.hotReloadDir = False, 'itchat.pkl'
         self.receivingRetryCount = 5
-        if user_agent is None:
-            self.user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/54.0.2840.71 Safari/537.36'
-        else:
-            self.user_agent = user_agent
+        self.user_agent = browser.USER_AGENT
 
     def login(self, enableCmdQR=False, picDir=None, qrCallback=None,
               loginCallback=None, exitCallback=None):

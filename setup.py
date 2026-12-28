@@ -3,8 +3,8 @@ from pathlib import Path
 from setuptools import setup, find_packages
 from setuptools.command.build_py import build_py
 
-if sys.version_info < (3, 6):
-    raise Exception("Python 3.6 or higher is required. Your version is %s." % sys.version)
+if sys.version_info < (3, 10):
+    raise Exception("Python 3.10 or higher is required. Your version is %s." % sys.version)
 
 __version__ = ""
 exec(open('efb_wechat_slave/__version__.py').read())
@@ -38,7 +38,7 @@ setup(
     author_email='ilove@1a23.com',
     url='https://ews.1a23.studio',
     license='AGPLv3+',
-    python_requires='>=3.6',
+    python_requires='>=3.10',
     keywords=['ehforwarderbot', 'EH Forwarder Bot', 'EH Forwarder Bot Slave Channel',
               'wechat', 'weixin', 'chatbot'],
     classifiers=[
@@ -47,8 +47,7 @@ setup(
         "Intended Audience :: Developers",
         "Intended Audience :: End Users/Desktop",
         "Programming Language :: Python :: 3 :: Only",
-        "Programming Language :: Python :: 3.6",
-        "Programming Language :: Python :: 3.7",
+        "Programming Language :: Python :: 3.10",
         "Topic :: Communications :: Chat",
         "Topic :: Utilities"
     ],
@@ -60,9 +59,11 @@ setup(
         "pypng",
         "PyYaml>=5.3",
         "requests>=2.22.0",
+        "urllib3>=2",
         "typing_extensions",
         "bullet",
-        "cjkwrap"
+        "cjkwrap",
+        "curl_cffi>=0.17.1"
     ],
     extras_require={
         'tests': tests_require

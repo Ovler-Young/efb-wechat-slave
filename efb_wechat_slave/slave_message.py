@@ -13,7 +13,7 @@ from xml.etree import ElementTree as ETree
 from xml.etree.ElementTree import Element
 
 import magic
-import requests
+from curl_cffi import requests as curl
 from PIL import Image
 
 from ehforwarderbot import Message, MsgType, Chat, coordinator
@@ -26,6 +26,7 @@ from ehforwarderbot.types import MessageID
 from . import constants
 from . import utils as ews_utils
 from .vendor import wxpy
+from .vendor.itchat import browser
 from .vendor.itchat import config as itchat_config
 from .vendor.wxpy.api import consts
 
@@ -621,12 +622,12 @@ class SlaveMessageManager:
     def wechat_image_from_url_msg(self, msg: wxpy.Message, url: str = "") -> Optional[Message]:
         """Download an image from an external URL and return as an Image message."""
         try:
-            headers = {'User-Agent': self.bot.user_agent}
-            response = requests.get(url, headers=headers, stream=True, timeout=30)
+            # Not through the login's session: its restored cookies would go to any server.
+            response = curl.get(url, impersonate=browser.PROFILE, headers={'Accept-Language': browser.LANGUAGE},
+                                timeout=30)
             response.raise_for_status()
             file: BinaryIO = tempfile.NamedTemporaryFile()
-            for chunk in response.iter_content(1024):
-                file.write(chunk)
+            file.write(response.content)
             if file.seek(0, 2) <= 0:
                 raise EOFError('Downloaded file is empty')
             file.seek(0)
