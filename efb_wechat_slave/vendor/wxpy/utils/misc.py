@@ -199,7 +199,7 @@ def wrap_user_name(user_or_users):
         elif isinstance(x, Chat):
             return x.raw
         elif isinstance(x, str):
-            return {'UserName': user_or_users}
+            return {'UserName': x}
         else:
             raise TypeError('Unsupported type: {}'.format(type(x)))
 
