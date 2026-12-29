@@ -26,6 +26,7 @@ Removed
 
 Fixed
 -----
+- Show the links in an official account's text post as text and addresses, not as HTML code
 
 Known issue
 -----------
