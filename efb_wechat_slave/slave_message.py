@@ -46,6 +46,9 @@ class SlaveMessageManager:
         '暫時不支援該類型，請在手機上查看。',
         'ဤစာအမ်ိဳးအစားသည္ ဝက္ဘ္ WeChat တြင္ မေထာက္ပံ့ပါ။ ၄င္းကို သင့္ဖုန္းတြင္ ၾကည့္ပါ။',
     )
+    # WeChat writes the links in the text of an official account's post as HTML, and the post's title is that text.
+    HTML_LINK = re.compile(r'<a(\s[^<>]*)>(.*?)</a>', re.DOTALL)
+    LINK_ADDRESS = re.compile(r'\s(?:data-miniprogram-applink|href)="((?:https?|#小程序):[^"]*)"')
 
     def __init__(self, channel: 'WeChatChannel') -> None:
         self.channel: 'WeChatChannel' = channel
@@ -392,10 +395,26 @@ class SlaveMessageManager:
                 self.logger.error('Not identified value for flag "app_shared_link_mode". Defaulted to ignore.')
             return self.wechat_raw_link_msg(msg, title, des, None, url, suffix=via)
 
+    def without_link_tags(self, text: str) -> Tuple[str, List[str]]:
+        """The text with each HTML link cut to its label, and "label: address" for each link that has an address."""
+        links: List[str] = []
+
+        def label(link: re.Match[str]) -> str:
+            address = self.LINK_ADDRESS.search(link[1])
+            if address:
+                links.append(f"{link[2]}: {html.unescape(address[1])}")
+            return link[2]
+
+        return self.HTML_LINK.sub(label, text), links
+
     @Decorators.wechat_msg_meta
     def wechat_raw_link_msg(self, msg: wxpy.Message, title: str, description: Optional[str], image: Optional[str],
                             url: Optional[str], suffix: str = "") -> Message:
 
+        # A title is shown as one link, so the addresses inside it are listed below it.
+        title, links = self.without_link_tags(title or "")  # None for an empty <title/>
+        if links:
+            description = "\n".join([description, *links] if description else links)
         if url:
             efb_msg = Message(
                 type=MsgType.Link,

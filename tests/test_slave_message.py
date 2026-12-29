@@ -13,7 +13,7 @@ from ehforwarderbot import MsgType, coordinator
 from PIL import Image
 
 from efb_wechat_slave.slave_message import SlaveMessageManager
-from efb_wechat_slave.vendor.wxpy import Bot, Message
+from efb_wechat_slave.vendor.wxpy import MP, Bot, Message
 from efb_wechat_slave.vendor.wxpy.api.consts import SHARING, STICKER, TEXT
 from efb_wechat_slave.vendor.wxpy.api.messages import Registered
 
@@ -53,6 +53,41 @@ def test_sharing_chat_record_preview():
         '群聊的聊天记录\n\n甲: hello\n乙: [图片]\n\n'
         '[Chat record preview. Open WeChat to view the full record.]'
     )
+
+
+def test_links_in_a_text_post_of_an_official_account_are_not_shown_as_html(monkeypatch):
+    manager = SlaveMessageManager.__new__(SlaveMessageManager)
+    manager.channel = SimpleNamespace(_stop_polling_event=threading.Event(), flag=lambda name: False)
+    manager.logger = Mock()
+    manager.get_chat_and_author = lambda msg: (Mock(), Mock())
+    monkeypatch.setattr(coordinator, 'master', object(), raising=False)
+    send_message = Mock()
+    monkeypatch.setattr(coordinator, 'send_message', send_message)
+    # The tags and their attributes as WeChat writes them.
+    title = (
+        '团购链接\n<a class="weapp_text_link" data-miniprogram-appid="d3gy" '
+        'data-miniprogram-applink="#小程序://快团团/txTSEiIY" data-miniprogram-nickname="快团团" '
+        'data-miniprogram-path="cGFn" data-miniprogram-servicetype="" data-miniprogram-type="text" '
+        'target="_blank" href="javascript:void(0);">限量试吃</a>【点击蓝字下单】\n'
+        '<a class="normal_text_link" data-itemshowtype="0" target="_blank" '
+        'href="https://mp.weixin.qq.com/s?__biz=a&amp;mid=1">上一篇</a> '
+        '<a class="wx_topic_link" data-topic="1" style="color: #576B95 !important;" topic-id="x" href="">#话题</a>'
+    )
+    item = ETree.Element('item')
+    ETree.SubElement(item, 'title').text = title
+    ETree.SubElement(item, 'url').text = 'http://mp.weixin.qq.com/s?__biz=b'
+    content = ETree.Element('msg')
+    ETree.SubElement(ETree.SubElement(content, 'mmreader'), 'category').append(item)
+
+    manager.wechat_sharing_msg(SimpleNamespace(
+        id='42', raw={'Content': ETree.tostring(content, encoding='unicode')},
+        articles=Message.articles.fget(SimpleNamespace(
+            type=SHARING, sender=MP.__new__(MP), raw={'Content': ETree.tostring(content, encoding='unicode')}))))
+
+    link = send_message.call_args[0][0].attributes
+    assert link.title == '团购链接\n限量试吃【点击蓝字下单】\n上一篇 #话题'
+    assert link.description == ('限量试吃: #小程序://快团团/txTSEiIY\n'
+                                '上一篇: https://mp.weixin.qq.com/s?__biz=a&mid=1')
 
 
 @pytest.fixture
