@@ -89,16 +89,6 @@ flags_settings = {
            '-  "master_qr_code": Send QR code to master channel. \n'
            '        Note: QR code might change frequently.'
            )),
-    "on_log_out":
-        ("idle", 'choices', ['idle', 'reauth', 'command'],
-         _('Behavior when WeChat server logged your account out.\n'
-           '\n'
-           'Options:\n'
-           '-  "idle": Only notify the user.\n'
-           '-  "reauth": Notify the user and start log in immediately.\n'
-           '-  "command": Notify the user, and wait for user to start '
-           'log in manually.'
-           )),
     "imgcat_qr":
         (False, 'bool', None,
          _('Use iTerm2 image protocol to show QR code. This is only '

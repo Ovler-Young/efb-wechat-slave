@@ -179,23 +179,16 @@ disappear at any time. Use at your own risk.
 
 -  ``qr_reload`` *(str)* [Default: ``"master_qr_code"``]
 
-   Method to log in when you are logged out while EWS is running.
+   Whenever a login is needed (no usable session at start, logged out while
+   running, or a failed login), a QR code is sent at once and by itself, and
+   renewed until it is scanned; no button, command or restart is involved.
+   This option chooses where it goes.
    Options:
 
    -  ``"console_qr_code"``:
       Send QR code to standard output (``stdout``).
    -  ``"master_qr_code"``: Send QR code to master channel. **Note:**
-      QR code might change frequently.
-
--  ``on_log_out`` *(str)* [Default: ``"command"``]
-
-   Behavior when WeChat server logged your account out.
-   Options:
-
-   -  ``"idle"``: Only notify the user.
-   -  ``"reauth"``: Notify the user and start log in immediately.
-   -  ``"command"``: Notify the user, and wait for user to start
-      log in manually.
+      A new QR code replaces the old one in the same message.
 
 -  ``imgcat_qr`` *(bool)* [Default: ``false``]
 

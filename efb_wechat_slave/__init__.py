@@ -3,6 +3,7 @@
 import io
 import json
 import logging
+import re
 import tempfile
 import time
 import threading
@@ -27,7 +28,6 @@ from ehforwarderbot.channel import SlaveChannel
 from ehforwarderbot.chat import SystemChat, SelfChatMember
 from ehforwarderbot.exceptions import EFBMessageTypeNotSupported, EFBMessageError, EFBChatNotFound, \
     EFBOperationNotSupported
-from ehforwarderbot.message import MessageCommands, MessageCommand
 from ehforwarderbot.status import MessageRemoval
 from ehforwarderbot.types import MessageID, ModuleID, InstanceID, ChatID
 from ehforwarderbot.utils import extra
@@ -88,6 +88,8 @@ class WeChatChannel(SlaveChannel):
     MAX_SEND_FILE_SIZE: int = 25 * 2 ** 20  # For files, audio, and video
     # Seconds an outgoing message waits for a re-login in progress to finish
     REAUTH_WAIT_TIMEOUT: float = 120
+    # Seconds between a login that has failed and the next attempt
+    LOGIN_RETRY_INTERVAL: float = 5
     # Seconds between two refreshes of the contact list while logged in
     CONTACT_REFRESH_INTERVAL: float = 24 * 60 * 60
     # Seconds to connect, and to wait for data, when fetching the contact list for a refresh
@@ -175,61 +177,80 @@ class WeChatChannel(SlaveChannel):
         self.flag: ExperimentalFlagsManager = ExperimentalFlagsManager(self)
 
         self.qr_uuid: Tuple[str, int] = ('', 0)
-        self.master_qr_picture_id: Optional[str] = None
+        # Messages about logging in shown in the master channel: kind -> (ID, content)
+        self._login_messages: Dict[str, Tuple[MessageID, Tuple[str, Optional[str]]]] = {}
         self.user_auth_chat = SystemChat(channel=self,
                                          name=self._("EWS User Auth"),
                                          uid=ChatID("__ews_user_auth__"))
 
         # Set once logged in, with the managers below ready.
         self._logged_in = threading.Event()
-        # Set once the first login shows a QR code or ends.
+        # Set once the first login shows a QR code, fails or succeeds.
         self._start_released = threading.Event()
-        failure = []
-        threading.Thread(target=self._first_login, args=(failure,),
+        # Held while logging in, so only one login runs at a time.
+        self._login_lock = threading.Lock()
+        threading.Thread(target=self._first_login,
                          name="EWS first login thread", daemon=True).start()
         # A saved session is logged in before EFB goes on starting, as before,
         # but a QR code waits for its scan without holding up other channels.
         self._start_released.wait()
-        if failure:
-            raise failure[0]
 
-    def _first_login(self, failure):
-        """Log in for the first time, then set up the managers.
+    def _first_login(self):
+        """Log in for the first time, which also sets up the managers."""
+        with self._login_lock:
+            try:
+                if not self._keep_logging_in(first_start=True):
+                    return
+                if self._start_released.is_set():
+                    # A QR code or a failure was shown, so someone is waiting to hear it worked.
+                    self._notify_master(self._("Successfully logged in."))
+            finally:
+                self._start_released.set()
+        if not self.bot.alive:
+            self.exit_callback()
 
-        A failure before any QR code is shown is put in ``failure`` for
-        ``__init__`` to raise. Once a QR code is shown EFB goes on starting,
-        so a later failure is only logged and reported.
-        """
+    def _relogin(self):
+        """Log in again. Called with ``_login_lock`` held, which it releases."""
         try:
-            self.authenticate('_first_login_qr_code', first_start=True)
-            # Managers
-            self.slave_message: SlaveMessageManager = SlaveMessageManager(self)
-            self.chats: ChatManager = ChatManager(self)
-            self._logged_in.set()
-            if self._start_released.is_set():
-                # A QR code was shown, so someone is waiting to hear it worked.
-                self._notify_master(self._("Successfully logged in."))
-        except Exception as e:
-            if not self._start_released.is_set():
-                failure.append(e)
-                return
-            self.logger.exception("Failed to log in.")
-            self._notify_master(self._(
-                "Failed to log in to WeChat: {error}\nRestart EFB to try again.").format(error=e))
+            logged_in = self._keep_logging_in()
         finally:
-            self._start_released.set()
+            self._login_lock.release()
+        if logged_in and not self.bot.alive:
+            # The new session has ended already, while its end could not be acted on.
+            self.exit_callback()
 
-    def _first_login_qr_code(self, uuid, status, qrcode=None):
-        """Show the QR code of the first login and let EFB go on starting.
+    def _keep_logging_in(self, first_start: bool = False) -> bool:
+        """Try to log in, showing one QR code after another, until it works.
 
-        Once EFB has a master channel the QR code goes there like it does for
-        a re-login; until then it can only be shown in the log.
+        Returns False if EFB stops first.
+        """
+        while not self._stop_polling_event.is_set():
+            try:
+                self.authenticate('_login_qr_code', first_start=first_start)
+                if first_start:
+                    self.slave_message: SlaveMessageManager = SlaveMessageManager(self)
+                    self.chats: ChatManager = ChatManager(self)
+                    self._logged_in.set()
+                self._login_messages = {}
+                return True
+            except Exception as e:
+                self.logger.exception("Failed to log in.")
+                self._show_login_failure(e)
+                self._start_released.set()
+                self._stop_polling_event.wait(self.LOGIN_RETRY_INTERVAL)
+        return False
+
+    def _login_qr_code(self, uuid, status, qrcode=None):
+        """Show a QR code of a login and let EFB go on starting.
+
+        At start, the master channel is initialized after this one, so the
+        first QR code waits for it.
         """
         self._start_released.set()
-        if getattr(coordinator, 'master', None):
-            show = getattr(self, self.flag('qr_reload'), self.master_qr_code)
-        else:
-            show = self.console_qr_code
+        while not getattr(coordinator, 'master', None):
+            if self._stop_polling_event.wait(0.1):
+                return
+        show = getattr(self, self.flag('qr_reload'), self.master_qr_code)
         return show(uuid, status, qrcode)
 
     def _not_logged_in_text(self) -> str:
@@ -292,50 +313,67 @@ class WeChatChannel(SlaveChannel):
         status = int(status)
         if self.qr_uuid == (uuid, status):
             return
-        shown_uuid = self.qr_uuid[0]
         self.qr_uuid = (uuid, status)
-        if status in (400, 408) and shown_uuid == uuid:
-            # The code shown already expired and the next one follows a
-            # second later. The master channel logs a sent message a moment
-            # after sending it, so the next code would not find this one to
-            # edit and would be sent as a second message. A code seen for the
-            # first time is still sent: a push login has no other call.
-            return
-
-        msg = Message(
-            uid=f"ews_auth_{uuid}_{status}_{uuid4()}",
-            type=MsgType.Text,
-            chat=self.user_auth_chat,
-            author=self.user_auth_chat.other,
-            deliver_to=coordinator.master,
-        )
 
         if status == 201:
-            msg.type = MsgType.Text
-            msg.text = self._('Confirm on your phone.')
-            self.master_qr_picture_id = None
+            self._show_in_master('status', self._('Confirm on your phone.'))
         elif status == 200:
             self._hold_messages_for_relogin()
-            msg.type = MsgType.Text
-            msg.text = self._("Scanned successfully, loading contacts…")
-            self.master_qr_picture_id = None
-        elif uuid != self.qr_uuid:
-            msg.type = MsgType.Image
-            file = NamedTemporaryFile(suffix=".png")
-            qr_url = "https://login.weixin.qq.com/l/" + uuid
-            QRCode(qr_url).png(file, scale=10)
-            msg.text = self._("QR code expired, please scan the new one.")
-            msg.path = Path(file.name)
-            msg.file = file
-            msg.mime = 'image/png'
-            if self.master_qr_picture_id is not None:
-                msg.edit = True
-                msg.edit_media = True
-                msg.uid = self.master_qr_picture_id
+            self._show_in_master('status', self._("Scanned successfully, loading contacts…"))
+        elif status == 0:
+            # A new code. One that expires (400, 408) is followed by the next at once.
+            if 'qr' in self._login_messages:
+                text = self._("QR code expired, please scan the new one.")
             else:
-                self.master_qr_picture_id = msg.uid
-        if status in (200, 201) or uuid != self.qr_uuid:
+                text = self._("Scan this QR code with WeChat to log in.")
+            self._show_in_master('qr', text, "https://login.weixin.qq.com/l/" + uuid)
+
+    def _show_login_failure(self, error: Exception):
+        """Tell the user why logging in failed, with any link in the reason also as a QR code."""
+        reason = str(error) or type(error).__name__
+        self._show_in_master('status', self._("Failed to log in to WeChat: {error}\nTrying again.")
+                             .format(error=reason))
+        link = re.search(r"https?://[\w\-.~:/?#\[\]@!$&()*+,;=%]+", reason, re.ASCII)
+        if link:
+            url = link.group().rstrip(".,;)")
+            self._show_in_master('link', url, url)
+
+    def _show_in_master(self, kind: str, text: str, qr: Optional[str] = None):
+        """Show a message about logging in, in place of the last one of its kind.
+
+        With ``qr``, the message is a picture of it as a QR code. Never raises.
+        """
+        try:
+            if not getattr(coordinator, 'master', None):
+                return
+            uid, shown = self._login_messages.get(kind, (None, None))
+            if shown == (text, qr):
+                # Telegram refuses an edit that changes nothing.
+                return
+            editing = uid is not None
+            uid = uid or MessageID(f"ews_auth_{kind}_{uuid4()}")
+            msg = Message(
+                uid=uid,
+                type=MsgType.Text,
+                chat=self.user_auth_chat,
+                author=self.user_auth_chat.other,
+                deliver_to=coordinator.master,
+                text=text,
+            )
+            if qr:
+                file = NamedTemporaryFile(suffix=".png")
+                QRCode(qr).png(file, scale=10)
+                msg.type = MsgType.Image
+                msg.path = Path(file.name)
+                msg.file = file  # type: ignore
+                msg.mime = 'image/png'
+            if editing:
+                msg.edit = True
+                msg.edit_media = qr is not None
+            self._login_messages[kind] = (uid, (text, qr))
             coordinator.send_message(msg)
+        except Exception:
+            self.logger.exception("Failed to show the login in the master channel.")
 
     def _notify_master(self, text: str):
         """Send a text notice to the master channel. Never raises."""
@@ -496,45 +534,26 @@ class WeChatChannel(SlaveChannel):
         self._notify_master(self._(
             "You have been logged in to WeChat for {days} days. WeChat has usually "
             "ended sessions after {limit} days, so you may be logged out soon. To "
-            "choose when, log out with the “force_log_out” command and log in "
-            "again at a convenient time."
+            "choose when, log out with the “force_log_out” command at a convenient "
+            "time, and scan the QR code that follows."
         ).format(days=days, limit=self.SESSION_EXPIRY_DAYS))
 
     def exit_callback(self):
-        # Don't send prompt if there's nowhere to send.
-        if not getattr(coordinator, 'master', None):
-            raise Exception(
-                self._("Web WeChat logged your account out before master channel is ready."))
-        self.logger.debug('Calling exit callback...')
+        """Log in again at once when a session ends."""
         if self._stop_polling_event.is_set():
             return
-        text = self._("WeChat server has logged you out. Please log in again when you are ready.")
-        login_time = self._login_time(self.bot)
+        bot = getattr(self, 'bot', None)
+        # A live bot means the session which ended has been replaced already.
+        if bot is None or bot.alive or not self._login_lock.acquire(blocking=False):
+            return
+        text = self._("WeChat server has logged you out. Scan the QR code to log in again.")
+        login_time = self._login_time(bot)
         if login_time is not None:
             days, seconds = divmod(int(time.time() - login_time), 24 * 60 * 60)
             text += "\n" + self._("This session lasted {days} days and {hours} hours.").format(
                 days=days, hours=seconds // 3600)
-        msg = Message(
-            chat=self.user_auth_chat,
-            author=self.user_auth_chat.other,
-            deliver_to=coordinator.master,
-            text=text,
-            uid=f"__reauth__.{uuid4()}",
-            type=MsgType.Text,
-        )
-        on_log_out = self.flag("on_log_out")
-        on_log_out = on_log_out if on_log_out in (
-            "command", "idle", "reauth") else "command"
-        if on_log_out == "command":
-            msg.type = MsgType.Text
-            msg.commands = MessageCommands(
-                [MessageCommand(name=self._("Log in again"), callable_name="reauth", kwargs={"command": True})])
-        elif on_log_out == "reauth":
-            if self.flag("qr_reload") == "console_qr_code":
-                msg.text += "\n" + self._("Please check your log to continue.")
-            self.reauth()
-
-        coordinator.send_message(msg)
+        self._notify_master(text)
+        threading.Thread(target=self._relogin, name="EWS reauth thread", daemon=True).start()
 
     def poll(self):
         # The first login may still be waiting for its QR code to be scanned.
@@ -926,34 +945,12 @@ class WeChatChannel(SlaveChannel):
         self.exit_callback()
         return self._("Done.")
 
-    # region [Command functions]
-
-    def reauth(self, command=False):
-        if not self._logged_in.is_set():
-            return self._not_logged_in_text()
-        # Remove wxpy.pkl if last edited earlier than 5 minutes ago.
-        last_session = efb_utils.get_data_path(self.channel_id) / "wxpy.pkl"
-        if (time.time() - last_session.stat().st_mtime) < (5 * 60):
-            last_session.unlink()
-
-        msg = self._("Preparing to log in...")
-        qr_reload = self.flag("qr_reload")
-        if command and qr_reload == "console_qr_code":
-            msg += "\n" + self._("Please check your log to continue.")
-
-        threading.Thread(target=self.authenticate, args=(
-            qr_reload,), name="EWS reauth thread").start()
-        return msg
-
-    # endregion [Command functions]
-
     def authenticate(self, qr_reload, first_start=False):
         if not first_start:
             # Outgoing messages are held from the moment the QR code scan
             # is confirmed (see the QR code callbacks), not from here.
             self._relogin_in_progress = True
         try:
-            self.master_qr_picture_id = None
             qr_callback = getattr(self, qr_reload, self.master_qr_code)
             previous_bot = getattr(self, 'bot', None)
             if getattr(self, 'bot', None):  # if a bot exists
@@ -977,15 +974,6 @@ class WeChatChannel(SlaveChannel):
                     self.slave_message.bot = self.bot
                     self.slave_message.wechat_msg_register()
                 self.done_reauth.set()
-        except Exception as e:
-            if first_start:
-                raise
-            self.logger.exception("Failed to log in again.")
-            # Do not keep outgoing messages waiting for a login that has failed.
-            self.done_reauth.set()
-            self._notify_master(
-                self._("Failed to log in again: {error}").format(error=e))
-            return
         finally:
             if not first_start:
                 # However the re-login ended, never leave messages on hold.
@@ -1033,14 +1021,14 @@ class WeChatChannel(SlaveChannel):
             return chat
 
     def stop_polling(self):
+        if self._stop_polling_event.is_set():
+            self.done_reauth.set()
+        # Set first: the session ending below must not start a new login.
+        self._stop_polling_event.set()
         self._cancel_contact_refresh()
         self._cancel_session_notice()
         if self._logged_in.is_set():
             self.bot.cleanup()
-        if not self._stop_polling_event.is_set():
-            self._stop_polling_event.set()
-        else:
-            self.done_reauth.set()
 
     @staticmethod
     def _is_dropped_connection(error: requests.ConnectionError) -> bool:

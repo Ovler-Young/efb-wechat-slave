@@ -649,3 +649,21 @@ msgstr "微信登入失敗：{error}\n請重新啟動 EFB 後重試。"
 #: efb_wechat_slave/__init__.py:225
 msgid "WeChat is not logged in yet, waiting for a QR code scan."
 msgstr "微信尚未登入，正在等待掃描 QR 碼。"
+
+#: efb_wechat_slave/__init__.py
+#, python-brace-format
+msgid "Failed to log in to WeChat: {error}\nTrying again."
+msgstr "微信登入失敗：{error}\n正在重試。"
+
+#: efb_wechat_slave/__init__.py
+msgid "Scan this QR code with WeChat to log in."
+msgstr "請用微信掃描此 QR 碼登入。"
+
+#: efb_wechat_slave/__init__.py
+msgid "WeChat server has logged you out. Scan the QR code to log in again."
+msgstr "微信伺服器已將您登出，請掃描 QR 碼重新登入。"
+
+#: efb_wechat_slave/__init__.py
+#, python-brace-format
+msgid "You have been logged in to WeChat for {days} days. WeChat has usually ended sessions after {limit} days, so you may be logged out soon. To choose when, log out with the “force_log_out” command at a convenient time, and scan the QR code that follows."
+msgstr "微信已登入 {days} 天。微信通常會在登入 {limit} 天後結束工作階段，您可能很快會被登出。如想自行決定登出的時間，請在方便時使用「force_log_out」指令登出，並掃描隨後傳來的 QR 碼。"

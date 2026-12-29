@@ -132,7 +132,6 @@ class ExperimentalFlagsManager:
         'first_link_only': False,
         'max_quote_length': -1,
         'qr_reload': 'master_qr_code',
-        'on_log_out': 'command',
         'imgcat_qr': False,
         'delete_on_edit': False,
         'app_shared_link_mode': 'ignore',

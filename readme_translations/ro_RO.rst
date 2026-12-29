@@ -203,17 +203,6 @@ disappear at any time. Use at your own risk.
   * ``"master_qr_code"``: Send QR code to master channel. **Note:** QR
     code might change frequently.
 
-* ``on_log_out`` *(str)* [Default: ``"command"``]
-
-  Behavior when WeChat server logged your account out. Options:
-
-  * ``"idle"``: Only notify the user.
-
-  * ``"reauth"``: Notify the user and start log in immediately.
-
-  * ``"command"``: Notify the user, and wait for user to start log in
-    manually.
-
 * ``imgcat_qr`` *(bool)* [Default: ``false``]
 
   Use `iTerm2 image protocol

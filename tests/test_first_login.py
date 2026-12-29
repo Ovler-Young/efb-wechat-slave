@@ -74,7 +74,6 @@ def test_qr_code_at_start_does_not_hold_up_efb_and_wechat_joins_once_scanned(sta
         channel.send_message(message())
     with pytest.raises(EFBMessageError, match=NOT_LOGGED_IN):
         channel.send_status(recall_of_sent_message())
-    assert channel.reauth(command=True) == NOT_LOGGED_IN
     assert channel.get_chat_list() == NOT_LOGGED_IN
     assert time.monotonic() - started < 1
     assert len(logins) == 1
@@ -131,14 +130,6 @@ def test_saved_session_is_logged_in_before_start_goes_on(start_channel):
     assert channel.bot is bot
 
 
-def test_failure_before_any_qr_code_stops_the_start(start_channel):
-    def bot_factory(bot, **kwargs):
-        raise ConnectionError("Failed to connect to Web WeChat server.")
-
-    with pytest.raises(ConnectionError):
-        start_channel(bot_factory)
-
-
 def sent_to_master(count=None):
     """What was sent to the master, once ``count`` messages (if given) are in."""
     deadline = time.monotonic() + 5
@@ -165,66 +156,40 @@ def test_qr_codes_of_the_first_login_reach_the_master_in_one_message_and_a_note_
     channel, _ = start_channel(bot_factory)
     picture, renewed, again, confirm, scan = sent_to_master(5)
     assert picture.type == MsgType.Image
+    assert picture.text == "Scan this QR code with WeChat to log in."
     assert not picture.edit
     for update in (renewed, again):
         assert update.type == MsgType.Image
+        assert update.text == "QR code expired, please scan the new one."
         assert update.edit and update.edit_media
         assert update.uid == picture.uid
         assert update.chat == channel.user_auth_chat
     assert confirm.text == "Confirm on your phone."
+    assert not confirm.edit
     assert scan.text == "Scanned successfully, loading contacts…"
+    assert scan.edit and scan.uid == confirm.uid
 
     scanned.set()
     note = sent_to_master(6)[-1]
     assert note.text == "Successfully logged in."
 
 
-def test_expired_qr_code_is_not_sent_before_the_next_one_that_follows_at_once(start_channel, monkeypatch):
-    # The master channel logs a message it sent only a moment later, so a
-    # second message sent right after the first one cannot edit it. The first
-    # code goes to the log before the master exists, and the first message
-    # the master gets must not be followed at once by another.
+def test_first_qr_code_waits_for_the_master_without_holding_up_efb(start_channel, monkeypatch):
+    # The master channel is initialized after this one.
     monkeypatch.delattr(coordinator, "master")
     scanned = threading.Event()
-    second_code_sent = threading.Event()
 
     def bot_factory(bot, qr_callback, **kwargs):
-        qr_callback(uuid="uuid1", status="0")
-        monkeypatch.setattr(coordinator, "master", object(), raising=False)
-        qr_callback(uuid="uuid1", status="408")
-        assert coordinator.send_message.call_count == 0
-        qr_callback(uuid="uuid2", status="0")
-        second_code_sent.set()
+        qr_callback(uuid="uuid", status="0")
         scanned.wait(5)
         return bot
 
-    start_channel(bot_factory)
-    assert second_code_sent.wait(5)
+    start_channel(bot_factory)  # returns, although the code is not shown yet
+    coordinator.send_message.assert_not_called()
+
+    monkeypatch.setattr(coordinator, "master", object(), raising=False)
     picture, = sent_to_master(1)
     assert picture.type == MsgType.Image
-    assert not picture.edit
-    assert coordinator.send_message.call_count == 1
-    scanned.set()
-    join_first_login()
-
-
-def test_qr_codes_of_a_push_login_are_sent_although_only_expiry_calls_come(start_channel):
-    scanned = threading.Event()
-
-    def bot_factory(bot, qr_callback, **kwargs):
-        qr_callback(uuid="uuid1", status="408")
-        qr_callback(uuid="uuid2", status="408")
-        qr_callback(uuid="uuid3", status="408")
-        scanned.wait(5)
-        return bot
-
-    start_channel(bot_factory)
-    picture, renewed, again = sent_to_master(3)
-    assert picture.type == MsgType.Image
-    assert not picture.edit
-    for update in (renewed, again):
-        assert update.edit and update.edit_media
-        assert update.uid == picture.uid
     scanned.set()
     join_first_login()
 
@@ -239,19 +204,6 @@ def test_qr_codes_stay_in_the_log_when_the_flag_says_so(start_channel, tmp_path)
     start_channel(bot_factory)
     # Only the note once logged in.
     assert [m.text for m in sent_to_master(1)] == ["Successfully logged in."]
-
-
-def test_qr_code_before_the_master_exists_goes_to_the_log_only(start_channel, monkeypatch):
-    monkeypatch.delattr(coordinator, "master")
-
-    def bot_factory(bot, qr_callback, **kwargs):
-        qr_callback(uuid="uuid", status="0")
-        return bot
-
-    channel, _ = start_channel(bot_factory)
-    join_first_login()
-    assert channel._logged_in.is_set()
-    coordinator.send_message.assert_not_called()
 
 
 def test_saved_session_start_sends_no_note(start_channel):

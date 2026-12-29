@@ -349,12 +349,20 @@ def test_failed_login_leaves_previous_id_mapping_in_charge(channel, monkeypatch)
         raise RuntimeError("contact list unavailable")
 
     monkeypatch.setattr(efb_wechat_slave.wxpy, "Bot", failing_login)
-    channel.authenticate("console_qr_code")
+    with pytest.raises(RuntimeError):
+        channel.authenticate("console_qr_code")
 
     # No other mapping has taken over the file, so the old one keeps saving.
     old_session.puid_map.close.assert_not_called()
     assert not is_pending(old_timer)
     assert channel._contact_refresh_timer is None
+
+
+def wait_until(condition):
+    deadline = time.monotonic() + 5
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
 
 
 def logged_in_since(seconds_ago):
@@ -396,17 +404,21 @@ def test_session_notice_already_due_at_start_up_is_sent_once(channel):
 
     notice = ("You have been logged in to WeChat for 30 days. WeChat has usually "
               "ended sessions after 31 days, so you may be logged out soon. To "
-              "choose when, log out with the “force_log_out” command and log in "
-              "again at a convenient time.")
+              "choose when, log out with the “force_log_out” command at a convenient "
+              "time, and scan the QR code that follows.")
     assert [msg.text for msg in channel.sent_to_master] == [notice]
     assert channel._session_notice_timer is None
 
 
 def test_logout_notice_states_how_long_the_session_lasted(channel):
-    logged_out_text = "WeChat server has logged you out. Please log in again when you are ready."
+    logged_out_text = "WeChat server has logged you out. Scan the QR code to log in again."
+    channel._login_lock = threading.Lock()
+    channel._relogin = channel._login_lock.release
     channel.bot = logged_in_since(3 * ONE_DAY + 5 * 3600 + 600)
+    channel.bot.alive = False
     channel.exit_callback()
-    channel.bot = Mock(name="session with unknown login time")
+    wait_until(lambda: not channel._login_lock.locked())
+    channel.bot = Mock(name="session with unknown login time", alive=False)
     channel.exit_callback()
 
     assert [msg.text for msg in channel.sent_to_master] == [

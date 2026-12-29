@@ -67,7 +67,6 @@ class Bot(object):
 
         self.core = itchat.Core()
         self.user_agent = self.core.user_agent
-        itchat.instanceList.append(self)
 
         if cache_path is True:
             cache_path = 'wxpy.pkl'
