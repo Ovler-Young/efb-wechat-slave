@@ -5,7 +5,7 @@ from .log import set_logging
 
 __version__ = VERSION
 
-instanceList = []
+instanceList: list[Core] = []
 
 
 def new_instance():

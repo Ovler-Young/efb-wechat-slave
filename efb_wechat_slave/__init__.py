@@ -11,7 +11,7 @@ from gettext import translation
 from json import JSONDecodeError
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO
+from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO, cast
 from uuid import uuid4
 
 import requests
@@ -161,7 +161,7 @@ class WeChatChannel(SlaveChannel):
 
     QUOTE_DIVIDER = "- - - - - - - - - - - - - - -"
 
-    def __init__(self, instance_id: InstanceID = None):
+    def __init__(self, instance_id: Optional[InstanceID] = None):
         """
         Initialize the channel
 
@@ -169,7 +169,7 @@ class WeChatChannel(SlaveChannel):
             coordinator (:obj:`ehforwarderbot.coordinator.EFBCoordinator`):
                 The EFB framework coordinator
         """
-        super().__init__(instance_id)
+        super().__init__(cast(InstanceID, instance_id))
         self.load_config()
 
         PuidMap.SYSTEM_ACCOUNTS = self.SYSTEM_ACCOUNTS
@@ -384,7 +384,7 @@ class WeChatChannel(SlaveChannel):
             if not getattr(coordinator, 'master', None):
                 return
             coordinator.send_message(Message(
-                uid=f"__reauth__.{uuid4()}",
+                uid=MessageID(f"__reauth__.{uuid4()}"),
                 type=MsgType.Text,
                 chat=self.user_auth_chat,
                 author=self.user_auth_chat.other,
@@ -690,7 +690,7 @@ class WeChatChannel(SlaveChannel):
             self.logger.info("[%s] Image/GIF/Sticker %s", msg.uid, msg.type)
 
             convert_to = None
-            file = msg.file
+            file: Optional[IO[bytes]] = msg.file
             assert file is not None
 
             if self.flag('send_stickers_and_gif_as_jpeg'):
@@ -703,7 +703,7 @@ class WeChatChannel(SlaveChannel):
             if convert_to == "image/gif":
                 with NamedTemporaryFile(suffix=".gif") as f:
                     try:
-                        img = Image.open(file)
+                        img: Image.Image = Image.open(file)
                         try:
                             alpha = img.split()[3]
                             mask = Image.eval(
@@ -711,7 +711,7 @@ class WeChatChannel(SlaveChannel):
                         except IndexError:
                             mask = Image.eval(img.split()[0], lambda a: 0)
                         img = img.convert('RGB').convert(
-                            'P', palette=Image.ADAPTIVE, colors=255)
+                            'P', palette=Image.Palette.ADAPTIVE, colors=255)
                         img.paste(255, mask)
                         img.save(f, transparency=255)
                         msg.path = Path(f.name)
@@ -986,7 +986,7 @@ class WeChatChannel(SlaveChannel):
             self._notify_master(
                 self._("Switch complete, you can send and receive messages now."))
 
-    def add_friend(self, username: str = None, verify_information: str = "") -> str:
+    def add_friend(self, username: Optional[str] = None, verify_information: str = "") -> str:
         if not username:
             return self._("Empty username (UE02).")
         try:
@@ -996,7 +996,7 @@ class WeChatChannel(SlaveChannel):
             return self._("Error occurred while processing (AF01).") + "\n\n{}: {!r}".format(r.err_code, r.err_msg)
         return self._("Request sent.")
 
-    def accept_friend(self, username: str = None, verify_information: str = "") -> str:
+    def accept_friend(self, username: Optional[str] = None, verify_information: str = "") -> str:
         if not username:
             return self._("Empty username (UE03).")
         try:
@@ -1050,7 +1050,7 @@ class WeChatChannel(SlaveChannel):
         Call ``send``, and once more if the connection is dropped.
         ``file`` is the stream read by ``send``, rewound before the second attempt.
         """
-        position = None if file is None else file.tell()
+        position = 0 if file is None else file.tell()
         try:
             return send()
         except requests.ConnectionError as e:

@@ -409,7 +409,7 @@ class PuidMap(object):
         nick_name = info.caption[0]
         if nick_name in self.PLACEHOLDER_NICK_NAMES:
             return
-        scores = {}
+        scores: dict[str, float] = {}
         for puid in self._nick_puids(nick_name):
             old = self.captions.get_key(puid)
             if puid in self._claimed or not old or old[0] != nick_name:
@@ -426,7 +426,7 @@ class PuidMap(object):
             if scores:
                 self.log("No single best PUID to reuse for %s among %s.", info.label, sorted(scores))
             return
-        puid = max(scores, key=scores.get)
+        puid = max(scores, key=scores.__getitem__)
         self.log("Chat %s is matched to PUID %s by nick name, as its common attributes changed from %s to %s",
                  info.label, puid, self.captions.get_key(puid), info.caption)
         return puid
