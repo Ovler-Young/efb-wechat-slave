@@ -8,6 +8,7 @@ import pytest
 from efb_wechat_slave import WeChatChannel
 from efb_wechat_slave.vendor import wxpy
 from efb_wechat_slave.vendor.wxpy.api.consts import ATTACHMENT, NOTE, PICTURE
+from efb_wechat_slave.vendor.wxpy.utils import PuidMap
 
 
 @pytest.fixture
@@ -42,6 +43,22 @@ def test_alias_is_set_for_the_friend_with_the_id(channel, param, alias, answer):
 def test_alias_is_refused_for_anything_but_the_id_of_a_friend(channel, param, answer):
     assert channel.set_alias(param) == answer
     channel.bot.core.set_alias.assert_not_called()
+
+
+def test_alias_is_refused_when_two_friends_share_the_id(channel, tmp_path):
+    puid_map = PuidMap(str(tmp_path / "puid.pkl"))
+    bot = SimpleNamespace(core=channel.bot.core, puid_map=puid_map)
+    friends = wxpy.Chats([wxpy.Friend({"UserName": name, "NickName": "Bob"}, bot) for name in ("@5e6f", "@7a8b")])
+    channel.bot.search = friends.search
+    puid = friends[0].puid
+    assert friends[1].puid == puid
+    assert channel.set_alias(f"{puid} boss").startswith("Nothing was changed: 2 chats share the ID")
+    channel.bot.core.set_alias.assert_not_called()
+
+
+def test_refusal_by_wechat_is_answered(channel):
+    channel.bot.core.set_alias.return_value = {"BaseResponse": {"Ret": 1205, "ErrMsg": "too fast"}}
+    assert channel.set_alias("1a2b x") == "Error occurred while processing (SA01).\n\n1205: 'too fast'"
 
 
 def message(**raw):

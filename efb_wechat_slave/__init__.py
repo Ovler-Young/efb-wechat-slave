@@ -928,12 +928,18 @@ class WeChatChannel(SlaveChannel):
 
         if not chats:
             return self._("Chat {0} is not found.").format(cid)
+        if len(chats) > 1:
+            return self._("Nothing was changed: {0} chats share the ID {1}. "
+                          "Please set the remark name in WeChat on your phone.").format(len(chats), cid)
 
         chat = chats[0]
         if not isinstance(chat, wxpy.Friend):
             return self._("Remark name is only applicable to friends.")
 
-        chat.set_remark_name(alias)
+        try:
+            chat.set_remark_name(alias)
+        except wxpy.ResponseError as r:
+            return self._("Error occurred while processing (SA01).") + "\n\n{}: {!r}".format(r.err_code, r.err_msg)
 
         if alias:
             return self._("\"{0}\" now has remark name \"{1}\".").format(chat.nick_name, alias)

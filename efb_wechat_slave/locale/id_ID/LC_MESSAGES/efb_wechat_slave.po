@@ -624,3 +624,12 @@ msgstr "Gagal masuk ke WeChat: {error}\nMulai ulang EFB untuk mencoba lagi."
 #: efb_wechat_slave/__init__.py:225
 msgid "WeChat is not logged in yet, waiting for a QR code scan."
 msgstr "WeChat belum masuk, menunggu pemindaian kode QR."
+
+#: efb_wechat_slave/__init__.py
+#, python-brace-format
+msgid "Nothing was changed: {0} chats share the ID {1}. Please set the remark name in WeChat on your phone."
+msgstr "Tidak ada yang diubah: {0} obrolan memiliki ID {1} yang sama. Silakan atur nama alias di WeChat pada ponsel Anda."
+
+#: efb_wechat_slave/__init__.py
+msgid "Error occurred while processing (SA01)."
+msgstr "Terjadi kesalahan saat memproses (SA01)."

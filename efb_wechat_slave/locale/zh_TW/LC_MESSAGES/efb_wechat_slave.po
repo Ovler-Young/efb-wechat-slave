@@ -667,3 +667,12 @@ msgstr "微信伺服器已將您登出，請掃描 QR 碼重新登入。"
 #, python-brace-format
 msgid "You have been logged in to WeChat for {days} days. WeChat has usually ended sessions after {limit} days, so you may be logged out soon. To choose when, log out with the “force_log_out” command at a convenient time, and scan the QR code that follows."
 msgstr "微信已登入 {days} 天。微信通常會在登入 {limit} 天後結束工作階段，您可能很快會被登出。如想自行決定登出的時間，請在方便時使用「force_log_out」指令登出，並掃描隨後傳來的 QR 碼。"
+
+#: efb_wechat_slave/__init__.py
+#, python-brace-format
+msgid "Nothing was changed: {0} chats share the ID {1}. Please set the remark name in WeChat on your phone."
+msgstr "未作變更：有 {0} 個對話共用 ID {1}。請在手機微信上設定備註名稱。"
+
+#: efb_wechat_slave/__init__.py
+msgid "Error occurred while processing (SA01)."
+msgstr "處理過程中出現問題 (SA01)。"
