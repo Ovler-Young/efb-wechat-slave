@@ -5,22 +5,27 @@ import datetime
 import logging
 import re
 import time
+from collections.abc import Callable
 from functools import partial, wraps
+from typing import TYPE_CHECKING
 
 from ...api.consts import ATTACHMENT, PICTURE, TEXT, VIDEO
 from ...utils import handle_response, PuidMap
 
+if TYPE_CHECKING:
+    from ..messages import SentMessage
+
 logger = logging.getLogger(__name__)
 
 
-def wrapped_send(msg_type):
+def wrapped_send(msg_type: str | None):
     """
     send() 系列方法较为雷同，因此采用装饰器方式完成发送，并返回 SentMessage 对象
     """
 
-    def decorator(func):
+    def decorator(func) -> Callable[..., 'SentMessage']:
         @wraps(func)
-        def wrapped(self, *args, **kwargs):
+        def wrapped(self, *args, **kwargs) -> 'SentMessage':
 
             # 用于初始化 SentMessage 的属性
             sent_attrs = dict(
@@ -80,7 +85,7 @@ class Chat(object):
     """
     SYSTEM_ACCOUNTS = PuidMap.SYSTEM_ACCOUNTS
 
-    def __init__(self, raw, bot):
+    def __init__(self, raw, bot) -> None:
 
         self.raw = raw
         self.bot = bot
@@ -130,7 +135,7 @@ class Chat(object):
             if _name:
                 return _name
 
-    def send(self, content=None, media_id=None):
+    def send(self, content=None, media_id=None) -> 'SentMessage':
         """
         动态发送不同类型的消息，具体类型取决于 `msg` 的前缀。
 
@@ -157,7 +162,7 @@ class Chat(object):
             return self.send_msg(msg=content)
 
     @wrapped_send(TEXT)
-    def send_msg(self, msg=None):
+    def send_msg(self, msg=None) -> tuple[dict[str, str], dict[str, str]]:
         """
         发送文本消息
 
@@ -374,19 +379,19 @@ class Chat(object):
         """
         return self.raw.get('UserName')
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.name)
 
-    def __unicode__(self):
+    def __unicode__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.name)
 
-    def __eq__(self, other):
+    def __eq__(self, other) -> bool:
         return hash(self) == hash(other)
 
-    def __cmp__(self, other):
+    def __cmp__(self, other) -> int:
         if hash(self) == hash(other):
             return 0
         return 1
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((Chat, self.user_name))

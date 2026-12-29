@@ -10,7 +10,7 @@ from .misc import handle_response
 
 
 class BaseRequest(object):
-    def __init__(self, bot, uri, params=None):
+    def __init__(self, bot, uri, params=None) -> None:
         """
         基本的 Web 微信请求模板，可用于修改后发送请求
 
@@ -51,7 +51,7 @@ class BaseRequest(object):
             self.data = None
 
         @handle_response(to_class)
-        def do():
+        def do() -> ReturnValue:
             return ReturnValue(
                 rawResponse=self.bot.core.s.request(
                     method=method,

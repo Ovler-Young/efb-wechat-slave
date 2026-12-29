@@ -12,7 +12,7 @@ class Member(User):
     群聊成员对象
     """
 
-    def __init__(self, raw, group):
+    def __init__(self, raw, group) -> None:
         super(Member, self).__init__(raw, group.bot)
         self._group_user_name = group.user_name
 

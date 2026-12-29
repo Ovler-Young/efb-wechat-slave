@@ -142,7 +142,7 @@ class ExperimentalFlagsManager:
         'replace_emoticon': True,
     }
 
-    def __init__(self, channel: 'WeChatChannel'):
+    def __init__(self, channel: 'WeChatChannel') -> None:
         self.config: Dict[str, Any] = ExperimentalFlagsManager.DEFAULT_VALUES.copy()
         self.config.update(channel.config.get('flags', dict()) or dict())
 
@@ -203,13 +203,13 @@ def imgcat(file: io.BytesIO, filename: str) -> str:
     from a filename and a image file
     """
 
-    def print_osc():
+    def print_osc() -> str:
         if str(os.environ.get("TERM", "")).startswith("screen"):
             return "\x1bPtmux;\x1b\x1b]"
         else:
             return "\x1b]"
 
-    def print_st():
+    def print_st() -> str:
         if str(os.environ.get("TERM", "")).startswith("screen"):
             return "\x07\x1b\\"
         else:

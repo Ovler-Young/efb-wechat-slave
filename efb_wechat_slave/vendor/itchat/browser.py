@@ -82,7 +82,7 @@ class BrowserAdapter(HTTPAdapter):
     Without an answer, a GET ends in a ConnectionError and a POST in a ReadTimeout.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.idle = defaultdict(list)  # For each server, the handles that no request uses, and their connections.
 
@@ -100,7 +100,7 @@ class BrowserAdapter(HTTPAdapter):
                             discard_cookies=True, allow_redirects=False, timeout=None,
                             curl_infos=[CurlInfo.ACTIVESOCKET])
 
-    def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
+    def send(self, request, stream: bool = False, timeout=None, verify: bool = True, cert=None, proxies=None) -> requests.Response:
         connect, read = timeout if isinstance(timeout, tuple) else (timeout, timeout)
         headers, body = browser_headers(request), request.body
         if 'boundary=' in headers.get('Content-Type', ''):
@@ -150,7 +150,7 @@ class BrowserAdapter(HTTPAdapter):
             io.BytesIO(answer.content), fields, answer.status_code, reason=answer.reason, preload_content=False,
             original_response=SimpleNamespace(msg=fields, isclosed=lambda: True, close=lambda: None)))
 
-    def close(self):
+    def close(self) -> None:
         super().close()
         for handles in list(self.idle.values()):
             with suppress(IndexError):

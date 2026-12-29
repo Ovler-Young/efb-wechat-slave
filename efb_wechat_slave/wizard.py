@@ -11,7 +11,7 @@ from ehforwarderbot.types import ModuleID
 from . import WeChatChannel
 
 
-def print_wrapped(text):
+def print_wrapped(text: str) -> None:
     paras = text.split("\n")
     for i in paras:
         print(*cjkwrap.wrap(i), sep="\n")
@@ -28,7 +28,7 @@ ngettext = translator.ngettext
 class DataModel:
     data: dict
 
-    def __init__(self, profile: str, instance_id: str):
+    def __init__(self, profile: str, instance_id: str) -> None:
         coordinator.profile = profile
         self.profile = profile
         self.instance_id = instance_id
@@ -42,7 +42,7 @@ class DataModel:
         else:
             self.data = self.yaml.load(self.config_path.open())
 
-    def build_default_config(self):
+    def build_default_config(self) -> None:
         s = _(
             # TRANSLATORS: This part of text must be formatted in a monospaced font and no line shall exceed the width of a 70-cell-wide terminal.
             "# ===========================================\n"
@@ -59,7 +59,7 @@ class DataModel:
         str_io.seek(0)
         self.data = self.yaml.load(str_io)
 
-    def save(self):
+    def save(self) -> None:
         with self.config_path.open('w') as f:
             self.yaml.dump(self.data, f)
 
@@ -140,7 +140,7 @@ flags_settings = {
 }
 
 
-def setup_experimental_flags(data):
+def setup_experimental_flags(data: DataModel) -> None:
     print_wrapped(_(
         "EWS does not require any configuration, you only need to scan "
         "a QR code when you start up EH Forwarder Bot. It’s as simple as "
@@ -208,7 +208,7 @@ def setup_experimental_flags(data):
     print(_("OK"))
 
 
-def wizard(profile, instance_id):
+def wizard(profile, instance_id) -> None:
     data = DataModel(profile, instance_id)
 
     print_wrapped(_(

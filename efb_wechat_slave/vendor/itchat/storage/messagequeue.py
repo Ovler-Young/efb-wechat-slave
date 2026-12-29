@@ -26,10 +26,10 @@ class Message(AttributeDict):
             value = v
         return super(Message, self).__getitem__(value)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{%s}' % ', '.join(
             ['%s: %s' % (repr(k), repr(v)) for k, v in self.items()])
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<%s: %s>' % (self.__class__.__name__.split('.')[-1],
                              self.__str__())

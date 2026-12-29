@@ -6,7 +6,7 @@ class LogSystem(object):
     loggingLevel = logging.INFO
     loggingFile = None
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.logger = logging.getLogger('itchat')
         self.logger.addHandler(logging.NullHandler())
         self.logger.setLevel(self.loggingLevel)
@@ -14,8 +14,8 @@ class LogSystem(object):
         self.fileHandler = None
         self.logger.addHandler(self.cmdHandler)
 
-    def set_logging(self, showOnCmd=True, loggingFile=None,
-                    loggingLevel=logging.INFO):
+    def set_logging(self, showOnCmd: bool = True, loggingFile=None,
+                    loggingLevel: int = logging.INFO) -> None:
         if showOnCmd != self.showOnCmd:
             if showOnCmd:
                 self.logger.addHandler(self.cmdHandler)

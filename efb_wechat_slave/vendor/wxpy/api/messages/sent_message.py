@@ -2,8 +2,12 @@
 from __future__ import unicode_literals
 
 import logging
+from typing import TYPE_CHECKING
 
 from ...utils import repr_message
+
+if TYPE_CHECKING:
+    from ..chats import Member
 
 logger = logging.getLogger(__name__)
 
@@ -13,7 +17,7 @@ class SentMessage(object):
     程序中通过 .send/reply() 系列方法发出的消息
     """
 
-    def __init__(self, attributes):
+    def __init__(self, attributes) -> None:
 
         # 消息的类型 (仅可为 'Text', 'Picture', 'Video', 'Attachment')
         self.type = None
@@ -50,7 +54,7 @@ class SentMessage(object):
         for k, v in attributes.items():
             setattr(self, k, v)
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((SentMessage, self.id))
 
     def __repr__(self):
@@ -75,7 +79,7 @@ class SentMessage(object):
         return self.receiver
 
     @property
-    def member(self):
+    def member(self) -> 'Member | None':
         """
         若在群聊中发送消息，则为群员
         """

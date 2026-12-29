@@ -18,7 +18,7 @@ class MessageConfig(object):
             self, bot, func,
             chats, msg_types, except_self,
             run_async, enabled
-    ):
+    ) -> None:
         self.bot = weakref.proxy(bot)
         self.func = func
 
@@ -38,14 +38,14 @@ class MessageConfig(object):
         return self._enabled
 
     @enabled.setter
-    def enabled(self, boolean):
+    def enabled(self, boolean) -> None:
         """
         设置配置的开启状态
         """
         self._enabled = boolean
         logger.info(self)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<{}: {}: {} ({}{})>'.format(
             self.__class__.__name__,
             self.bot.self.name,
@@ -54,7 +54,7 @@ class MessageConfig(object):
             ', Async' if self.run_async else '',
         )
 
-    def __unicode__(self):
+    def __unicode__(self) -> str:
         return '<{}: {}: {} ({}{})>'.format(
             self.__class__.__name__,
             self.bot.self.name,

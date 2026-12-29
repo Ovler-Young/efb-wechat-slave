@@ -5,7 +5,7 @@ from .components import load_components
 
 
 class Core(object):
-    def __init__(self):
+    def __init__(self) -> None:
         """ init is the only method defined in core.py
             alive is value showing whether core is running
                 - you should call logout method to change it
@@ -32,7 +32,7 @@ class Core(object):
         self.receivingRetryCount = 5
         self.user_agent = browser.USER_AGENT
 
-    def login(self, enableCmdQR=False, picDir=None, qrCallback=None,
+    def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
               loginCallback=None, exitCallback=None):
         """ log in like web wechat does
             for log in
@@ -72,7 +72,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_QR(self, uuid=None, enableCmdQR=False, picDir=None, qrCallback=None):
+    def get_QR(self, uuid=None, enableCmdQR: bool | int = False, picDir=None, qrCallback=None):
         """ download and show qrcode
             for options
                 - uuid: if uuid is not set, latest uuid you fetched will be used
@@ -121,7 +121,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def start_receiving(self, exitCallback=None, getReceivingFnOnly=False):
+    def start_receiving(self, exitCallback=None, getReceivingFnOnly: bool = False):
         """ open a thread for heart loop and receiving messages
             for options:
                 - exitCallback: callback after logged out
@@ -154,7 +154,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def update_chatroom(self, userName, detailedMember=False):
+    def update_chatroom(self, userName, detailedMember: bool = False):
         """ update chatroom
             for chatroom contact
                 - a chatroom contact need updating to be detailed
@@ -179,7 +179,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_contact(self, update=False):
+    def get_contact(self, update: bool = False):
         """ fetch part of contact
             for part
                 - all the massive platforms and friends are fetched
@@ -192,7 +192,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_friends(self, update=False):
+    def get_friends(self, update: bool = False):
         """ fetch friends list
             for options
                 - update: if not set, local value will be returned
@@ -202,7 +202,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_chatrooms(self, update=False, contactOnly=False):
+    def get_chatrooms(self, update: bool = False, contactOnly: bool = False):
         """ fetch chatrooms list
             for options
                 - update: if not set, local value will be returned
@@ -213,7 +213,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_mps(self, update=False):
+    def get_mps(self, update: bool = False):
         """ fetch massive platforms list
             for options
                 - update: if not set, local value will be returned
@@ -232,7 +232,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def set_pinned(self, userName, isPinned=True):
+    def set_pinned(self, userName, isPinned: bool = True):
         """ set pinned for a friend or a chatroom
             for options
                 - userName: 'UserName' key of info dict
@@ -241,7 +241,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def add_friend(self, userName, status=2, verifyContent='', autoUpdate=True):
+    def add_friend(self, userName, status: int = 2, verifyContent: str = '', autoUpdate: bool = True):
         """ add a friend or accept a friend
             for options
                 - userName: 'UserName' for friend's info dict
@@ -264,7 +264,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def create_chatroom(self, memberList, topic=''):
+    def create_chatroom(self, memberList, topic: str = ''):
         """ create a chatroom
             for creating
                 - its calling frequency is strictly limited
@@ -301,7 +301,7 @@ class Core(object):
         raise NotImplementedError()
 
     def add_member_into_chatroom(self, chatroomUserName, memberList,
-                                 useInvitation=False):
+                                 useInvitation: bool = False):
         """ add members into chatroom
             for adding
                 - you can't add yourself or member already in chatroom
@@ -331,7 +331,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send_msg(self, msg='Test Message', toUserName=None):
+    def send_msg(self, msg: str = 'Test Message', toUserName=None):
         """ send plain text message
             for options
                 - msg: should be unicode if there's non-ascii words in msg
@@ -340,8 +340,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def upload_file(self, fileDir, isPicture=False, isVideo=False,
-                    toUserName='filehelper', file_=None, preparedFile=None):
+    def upload_file(self, fileDir, isPicture: bool = False, isVideo: bool = False,
+                    toUserName: str = 'filehelper', file_=None, preparedFile=None):
         """ upload file to server and get mediaId
             for options
                 - fileDir: dir for file ready for upload
@@ -433,8 +433,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def auto_login(self, hotReload=False, statusStorageDir='itchat.pkl',
-                   enableCmdQR=False, picDir=None, qrCallback=None,
+    def auto_login(self, hotReload: bool = False, statusStorageDir: str = 'itchat.pkl',
+                   enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
                    loginCallback=None, exitCallback=None):
         """ log in like web wechat does
             for log in
@@ -475,13 +475,13 @@ class Core(object):
         raise NotImplementedError()
 
     def msg_register(self, msgType,
-                     isFriendChat=False, isGroupChat=False, isMpChat=False):
+                     isFriendChat: bool = False, isGroupChat: bool = False, isMpChat: bool = False):
         """ a decorator constructor
             return a specific decorator based on information given
         """
         raise NotImplementedError()
 
-    def run(self, debug=True, blockThread=True):
+    def run(self, debug: bool = True, blockThread: bool = True):
         """ start auto respond
             for option
                 - debug: if set, debug info will be shown on screen

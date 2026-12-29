@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 class ChatManager:
 
-    def __init__(self, channel: 'WeChatChannel'):
+    def __init__(self, channel: 'WeChatChannel') -> None:
         self.channel: 'WeChatChannel' = channel
         self.logger: logging.Logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ class ChatManager:
             )
 
     @property
-    def bot(self):
+    def bot(self) -> wxpy.Bot:
         return self.channel.bot
 
     def get_wxpy_chat_by_uid(self, uid: str) -> wxpy.Chat:

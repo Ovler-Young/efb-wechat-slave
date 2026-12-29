@@ -7,7 +7,7 @@ from ...api.consts import SYSTEM
 
 
 class Registered(list):
-    def __init__(self, bot):
+    def __init__(self, bot) -> None:
         """
         保存当前机器人所有已注册的消息配置
 
@@ -53,14 +53,14 @@ class Registered(list):
             if conf.func == func:
                 return conf
 
-    def _change_status(self, func, enabled):
+    def _change_status(self, func, enabled: bool) -> None:
         if func:
             self.get_config_by_func(func).enabled = enabled
         else:
             for conf in self:
                 conf.enabled = enabled
 
-    def enable(self, func=None):
+    def enable(self, func=None) -> None:
         """
         开启指定函数的对应配置。若不指定函数，则开启所有已注册配置。
 
@@ -68,7 +68,7 @@ class Registered(list):
         """
         self._change_status(func, True)
 
-    def disable(self, func=None):
+    def disable(self, func=None) -> None:
         """
         关闭指定函数的对应配置。若不指定函数，则关闭所有已注册配置。
 
@@ -76,7 +76,7 @@ class Registered(list):
         """
         self._change_status(func, False)
 
-    def _check_status(self, enabled):
+    def _check_status(self, enabled: bool):
         ret = list()
         for conf in self:
             if conf.enabled == enabled:

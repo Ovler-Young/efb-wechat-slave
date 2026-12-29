@@ -5,7 +5,7 @@ from .messages import load_messages
 from .register import load_register
 
 
-def load_components(core):
+def load_components(core) -> None:
     load_contact(core)
     load_hotreload(core)
     load_login(core)

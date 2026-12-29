@@ -45,7 +45,7 @@ class SlaveMessageManager:
         'ဤစာအမ်ိဳးအစားသည္ ဝက္ဘ္ WeChat တြင္ မေထာက္ပံ့ပါ။ ၄င္းကို သင့္ဖုန္းတြင္ ၾကည့္ပါ။',
     )
 
-    def __init__(self, channel: 'WeChatChannel'):
+    def __init__(self, channel: 'WeChatChannel') -> None:
         self.channel: 'WeChatChannel' = channel
         # noinspection PyProtectedMember
         self._ = self.channel._
@@ -73,7 +73,7 @@ class SlaveMessageManager:
     class Decorators:
         @classmethod
         def wechat_msg_meta(cls, func: Callable):
-            def wrap_func(self: 'SlaveMessageManager', msg: wxpy.Message, *args, **kwargs):
+            def wrap_func(self: 'SlaveMessageManager', msg: wxpy.Message, *args, **kwargs) -> None:
                 logger = logging.getLogger(__name__)
 
                 # Check if channel is shutting down - drop message early
@@ -131,7 +131,7 @@ class SlaveMessageManager:
 
             return wrap_func
 
-    def wechat_msg_register(self):
+    def wechat_msg_register(self) -> None:
         self.bot.register(except_self=False, msg_types=consts.TEXT)(self.wechat_text_msg)
         self.bot.register(except_self=False, msg_types=consts.SHARING)(self.wechat_sharing_msg)
         self.bot.register(except_self=False, msg_types=consts.PICTURE)(self.wechat_picture_msg)
@@ -146,7 +146,7 @@ class SlaveMessageManager:
         self.bot.register(except_self=False, msg_types=consts.UNSUPPORTED)(self.wechat_system_unsupported_msg)
 
         @self.bot.register(msg_types=consts.SYSTEM)
-        def wc_msg_system_log(msg):
+        def wc_msg_system_log(msg) -> None:
             self.logger.debug("WeChat System Message:\n%s", repr(msg))
 
     @Decorators.wechat_msg_meta
@@ -282,7 +282,7 @@ class SlaveMessageManager:
         efb_msg.type = MsgType.Location
         return efb_msg
 
-    def wechat_sharing_msg(self, msg: wxpy.Message):
+    def wechat_sharing_msg(self, msg: wxpy.Message) -> None:
         # This method is not wrapped by wechat_msg_meta decorator, thus no need to return Message object.
         self.logger.debug("[%s] Raw message: %s", msg.id, msg.raw)
         links = msg.articles

@@ -1,5 +1,6 @@
 import copy
 import logging
+from collections.abc import Callable
 from weakref import ref
 
 from ..returnvalues import ReturnValue
@@ -17,7 +18,7 @@ class AttributeDict(dict):
             raise AttributeError("'%s' object has no attribute '%s'" % (
                 self.__class__.__name__.split('.')[-1], keyName))
 
-    def get(self, v, d=None):
+    def get(self, v: str, d=None):
         try:
             return self[v]
         except KeyError:
@@ -25,17 +26,17 @@ class AttributeDict(dict):
 
 
 class UnInitializedItchat(object):
-    def _raise_error(self, *args, **kwargs):
+    def _raise_error(self, *args, **kwargs) -> None:
         logger.warning('An itchat instance is called before initialized')
 
-    def __getattr__(self, value):
+    def __getattr__(self, value) -> Callable[..., None]:
         return self._raise_error
 
 
 class ContactList(list):
     """ when a dict is append, init function will be called to format that dict """
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         super(ContactList, self).__init__(*args, **kwargs)
         self.__setstate__(None)
 
@@ -44,16 +45,16 @@ class ContactList(list):
         return getattr(self, '_core', lambda: fakeItchat)() or fakeItchat
 
     @core.setter
-    def core(self, value):
+    def core(self, value) -> None:
         self._core = ref(value)
 
-    def set_default_value(self, initFunction=None, contactClass=None):
+    def set_default_value(self, initFunction=None, contactClass=None) -> None:
         if hasattr(initFunction, '__call__'):
             self.contactInitFn = initFunction
         if hasattr(contactClass, '__call__'):
             self.contactClass = contactClass
 
-    def append(self, value):
+    def append(self, value) -> None:
         contact = self.contactClass(value)
         contact.core = self.core
         if self.contactInitFn is not None:
@@ -67,23 +68,23 @@ class ContactList(list):
         r.core = self.core
         return r
 
-    def __getstate__(self):
+    def __getstate__(self) -> int:
         return 1
 
-    def __setstate__(self, state):
+    def __setstate__(self, state) -> None:
         self.contactInitFn = None
         self.contactClass = User
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '[%s]' % ', '.join([repr(v) for v in self])
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<%s: %s>' % (self.__class__.__name__.split('.')[-1],
                              self.__str__())
 
 
 class AbstractUserDict(AttributeDict):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         super(AbstractUserDict, self).__init__(*args, **kwargs)
 
     @property
@@ -91,28 +92,28 @@ class AbstractUserDict(AttributeDict):
         return getattr(self, '_core', lambda: fakeItchat)() or fakeItchat
 
     @core.setter
-    def core(self, value):
+    def core(self, value) -> None:
         self._core = ref(value)
 
-    def update(self):
+    def update(self) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not be updated' % \
                       self.__class__.__name__, }, })
 
-    def set_alias(self, alias):
+    def set_alias(self, alias) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not set alias' % \
                       self.__class__.__name__, }, })
 
-    def set_pinned(self, isPinned=True):
+    def set_pinned(self, isPinned: bool = True) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not be pinned' % \
                       self.__class__.__name__, }, })
 
-    def verify(self):
+    def verify(self) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s do not need verify' % \
@@ -121,13 +122,13 @@ class AbstractUserDict(AttributeDict):
     def get_head_image(self, imageDir=None):
         return self.core.get_head_img(self.userName, picDir=imageDir)
 
-    def delete_member(self, userName):
+    def delete_member(self, userName) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not delete member' % \
                       self.__class__.__name__, }, })
 
-    def add_member(self, userName):
+    def add_member(self, userName) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not add member' % \
@@ -136,7 +137,7 @@ class AbstractUserDict(AttributeDict):
     def send_raw_msg(self, msgType, content):
         return self.core.send_raw_msg(msgType, content, self.userName)
 
-    def send_msg(self, msg='Test Message'):
+    def send_msg(self, msg: str = 'Test Message'):
         return self.core.send_msg(msg, self.userName)
 
     def send_file(self, fileDir, mediaId=None):
@@ -152,7 +153,7 @@ class AbstractUserDict(AttributeDict):
         return self.core.send(msg, self.userName, mediaId)
 
     def search_member(self, name=None, userName=None, remarkName=None, nickName=None,
-                      wechatAccount=None):
+                      wechatAccount=None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s do not have members' % \
@@ -165,23 +166,23 @@ class AbstractUserDict(AttributeDict):
         r.core = self.core
         return r
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{%s}' % ', '.join(
             ['%s: %s' % (repr(k), repr(v)) for k, v in self.items()])
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<%s: %s>' % (self.__class__.__name__.split('.')[-1],
                              self.__str__())
 
-    def __getstate__(self):
+    def __getstate__(self) -> int:
         return 1
 
-    def __setstate__(self, state):
+    def __setstate__(self, state) -> None:
         pass
 
 
 class User(AbstractUserDict):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         super(User, self).__init__(*args, **kwargs)
         self.__setstate__(None)
 
@@ -194,7 +195,7 @@ class User(AbstractUserDict):
     def set_alias(self, alias):
         return self.core.set_alias(self.userName, alias)
 
-    def set_pinned(self, isPinned=True):
+    def set_pinned(self, isPinned: bool = True):
         return self.core.set_pinned(self.userName, isPinned)
 
     def verify(self):
@@ -205,30 +206,30 @@ class User(AbstractUserDict):
         r.verifyDict = copy.deepcopy(self.verifyDict)
         return r
 
-    def __setstate__(self, state):
+    def __setstate__(self, state) -> None:
         super(User, self).__setstate__(state)
         self.verifyDict = {}
         self['MemberList'] = fakeContactList
 
 
 class MassivePlatform(AbstractUserDict):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         super(MassivePlatform, self).__init__(*args, **kwargs)
         self.__setstate__(None)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state) -> None:
         super(MassivePlatform, self).__setstate__(state)
         self['MemberList'] = fakeContactList
 
 
 class Chatroom(AbstractUserDict):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         super(Chatroom, self).__init__(*args, **kwargs)
         memberList = ContactList()
         userName = self.get('UserName', '')
         refSelf = ref(self)
 
-        def init_fn(parentList, d):
+        def init_fn(parentList, d) -> None:
             d.chatroom = refSelf() or \
                          parentList.core.search_chatrooms(userName=userName)
 
@@ -243,13 +244,13 @@ class Chatroom(AbstractUserDict):
         return getattr(self, '_core', lambda: fakeItchat)() or fakeItchat
 
     @core.setter
-    def core(self, value):
+    def core(self, value) -> None:
         self._core = ref(value)
         self.memberList.core = value
         for member in self.memberList:
             member.core = value
 
-    def update(self, detailedMember=False):
+    def update(self, detailedMember: bool = False):
         r = self.core.update_chatroom(self.userName, detailedMember)
         if r:
             update_info_dict(self, r)
@@ -259,7 +260,7 @@ class Chatroom(AbstractUserDict):
     def set_alias(self, alias):
         return self.core.set_chatroom_name(self.userName, alias)
 
-    def set_pinned(self, isPinned=True):
+    def set_pinned(self, isPinned: bool = True):
         return self.core.set_pinned(self.userName, isPinned)
 
     def delete_member(self, userName):
@@ -301,14 +302,14 @@ class Chatroom(AbstractUserDict):
                 else:
                     return copy.deepcopy(contact)
 
-    def __setstate__(self, state):
+    def __setstate__(self, state) -> None:
         super(Chatroom, self).__setstate__(state)
         if not 'MemberList' in self:
             self['MemberList'] = fakeContactList
 
 
 class ChatroomMember(AbstractUserDict):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         super(AbstractUserDict, self).__init__(*args, **kwargs)
         self.__setstate__(None)
 
@@ -323,7 +324,7 @@ class ChatroomMember(AbstractUserDict):
         return r or fakeChatroom
 
     @chatroom.setter
-    def chatroom(self, value):
+    def chatroom(self, value) -> None:
         if isinstance(value, dict) and 'UserName' in value:
             self._chatroom = ref(value)
             self._chatroomUserName = value['UserName']
@@ -334,48 +335,48 @@ class ChatroomMember(AbstractUserDict):
     def delete_member(self, userName):
         return self.core.delete_member_from_chatroom(self.chatroom.userName, self.userName)
 
-    def send_raw_msg(self, msgType, content):
+    def send_raw_msg(self, msgType, content) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
-    def send_msg(self, msg='Test Message'):
+    def send_msg(self, msg: str = 'Test Message') -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
-    def send_file(self, fileDir, mediaId=None):
+    def send_file(self, fileDir, mediaId=None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
-    def send_image(self, fileDir, mediaId=None):
+    def send_image(self, fileDir, mediaId=None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
-    def send_video(self, fileDir=None, mediaId=None):
+    def send_video(self, fileDir=None, mediaId=None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
-    def send(self, msg, mediaId=None):
+    def send(self, msg, mediaId=None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
-    def __setstate__(self, state):
+    def __setstate__(self, state) -> None:
         super(ChatroomMember, self).__setstate__(state)
         self['MemberList'] = fakeContactList
 
 
-def wrap_user_dict(d):
+def wrap_user_dict(d) -> Chatroom | MassivePlatform | User:
     userName = d.get('UserName')
     if '@@' in userName:
         r = Chatroom(d)

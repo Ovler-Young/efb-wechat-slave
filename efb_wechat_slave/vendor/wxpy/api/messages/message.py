@@ -30,7 +30,7 @@ class Message(object):
     | 此类消息请参见 :class:`SentMessage`
     """
 
-    def __init__(self, raw, bot):
+    def __init__(self, raw, bot) -> None:
         self.raw = raw
         self.bot = weakref.proxy(bot)
 
@@ -40,7 +40,7 @@ class Message(object):
         for method in '', '_image', '_file', '_video', '_msg', '_raw_msg':
             setattr(self, 'reply' + method, getattr(self.chat, 'send' + method))
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((Message, self.id))
 
     def __repr__(self):
@@ -113,7 +113,7 @@ class Message(object):
         if isinstance(ret, str):
             return ret
 
-    def get_file(self, save_path=None):
+    def get_file(self, save_path: str | None = None):
         """
         下载图片、视频、语音、附件消息中的文件内容。
 
@@ -208,7 +208,7 @@ class Message(object):
         return _url
 
     @property
-    def articles(self):
+    def articles(self) -> list[Article] | None:
         """
         公众号推送中的文章列表 (首篇的 标题/地址 与消息中的 text/url 相同)
 
@@ -229,7 +229,7 @@ class Message(object):
             article_list = list()
 
             for item in items:
-                def find_text(tag):
+                def find_text(tag: str) -> str | None:
                     found = item.find(tag)
                     if found is not None:
                         return found.text
@@ -244,7 +244,7 @@ class Message(object):
             return article_list
 
     @property
-    def card(self):
+    def card(self) -> User | None:
         """
         * 好友请求中的请求用户
         * 名片消息中的推荐用户
@@ -255,7 +255,7 @@ class Message(object):
     # time
 
     @property
-    def create_time(self):
+    def create_time(self) -> datetime | None:
         """
         服务端发送时间
         """
@@ -266,14 +266,14 @@ class Message(object):
             pass
 
     @property
-    def receive_time(self):
+    def receive_time(self) -> datetime:
         """
         本地接收时间
         """
         return self._receive_time
 
     @property
-    def latency(self):
+    def latency(self) -> float | None:
         """
         消息的延迟秒数 (发送时间和接收时间的差值)
         """
@@ -300,7 +300,7 @@ class Message(object):
             pass
 
     @property
-    def recalled_message_id(self):
+    def recalled_message_id(self) -> int | None:
         """被撤回消息的消息 ID"""
         if self.type == NOTE and 'revokemsg' in self.raw['Content']:
             try:
@@ -312,7 +312,7 @@ class Message(object):
     # chats
 
     @property
-    def chat(self):
+    def chat(self) -> Group | User:
         """
         消息所在的聊天会话，即:
 
@@ -419,7 +419,7 @@ class Message(object):
 
         return _chat
 
-    def forward(self, chat, prefix=None, suffix=None, raise_for_unsupported=False):
+    def forward(self, chat, prefix=None, suffix=None, raise_for_unsupported: bool = False):
         """
         将本消息转发给其他聊天对象
 
@@ -478,7 +478,7 @@ class Message(object):
 
         logger.info('{}: forwarding to {}: {}'.format(self.bot, chat, self))
 
-        def wrapped_send(send_type, *args, **kwargs):
+        def wrapped_send(send_type: str, *args, **kwargs):
             if send_type == 'msg':
                 if args:
                     text = args[0]
@@ -517,7 +517,7 @@ class Message(object):
             finally:
                 os.close(fd)
 
-        def raise_properly(text):
+        def raise_properly(text: str) -> None:
             logger.warning(text)
             if raise_for_unsupported:
                 raise NotImplementedError(text)

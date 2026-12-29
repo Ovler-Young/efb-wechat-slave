@@ -117,7 +117,7 @@ class PuidMap(object):
 
     logger: Optional[logging.Logger] = None
 
-    def __init__(self, path, puid_logs=None):
+    def __init__(self, path, puid_logs=None) -> None:
         """
         用于获取聊天对象的 puid (持续有效，并且稳定唯一的用户ID)，和保存映射关系
 
@@ -167,21 +167,21 @@ class PuidMap(object):
 
         atexit.register(self.dump)
 
-    def log(self, *args, **kwargs):
+    def log(self, *args, **kwargs) -> None:
         if self.logger:
             self.logger.debug(*args, **kwargs)
 
     @property
-    def attr_dicts(self):
+    def attr_dicts(self) -> 'tuple[TwoWayDict, TwoWayDict, TwoWayDict]':
         return self.user_names, self.wxids, self.remark_names
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.user_names)
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         return bool(self.path)
 
-    def __nonzero__(self):
+    def __nonzero__(self) -> bool:
         return bool(self.path)
 
     def get_puid(self, chat: 'Chat'):
@@ -236,7 +236,7 @@ class PuidMap(object):
 
             return puid
 
-    def reconcile(self, chats):
+    def reconcile(self, chats) -> None:
         """
         Assign PUIDs to a whole contact list at once, usually right after login.
 
@@ -264,7 +264,7 @@ class PuidMap(object):
             self.log("Reconciling %s chats.", len(infos))
             value_updated = False
 
-            def store(info, puid):
+            def store(info: _ChatInfo, puid):
                 puid, updated = self._store(info, puid)
                 self._assigned[info.user_name] = (puid, info.attrs, info.caption)
                 return updated
@@ -397,7 +397,7 @@ class PuidMap(object):
                 self._nick_index.setdefault(caption[0], set()).add(puid)
         return self._nick_index.get(nick_name, ())
 
-    def _match_relaxed(self, info: _ChatInfo):
+    def _match_relaxed(self, info: _ChatInfo) -> str | None:
         """
         Look up a PUID for a chat although some of its common attributes
         changed: one not used by any chat in this session, whose caption has
@@ -478,7 +478,7 @@ class PuidMap(object):
 
         return puid, value_updated
 
-    def activate_dump(self):
+    def activate_dump(self) -> None:
         """Activate dump timeout"""
         if self._closed:
             return
@@ -489,13 +489,13 @@ class PuidMap(object):
         self._dump_task = threading.Timer(self.DUMP_TIMEOUT, self.dump)
         self._dump_task.start()
 
-    def dump(self):
+    def dump(self) -> None:
         """
         保存映射数据
         """
         self._dump()
 
-    def _dump(self, timeout=-1) -> bool:
+    def _dump(self, timeout: float = -1) -> bool:
         """
         Save the map, unless it is retired. Saves never overlap: this waits
         for a save in progress, at most `timeout` seconds if not negative.
@@ -548,7 +548,7 @@ class PuidMap(object):
         finally:
             self._dump_lock.release()
 
-    def close(self):
+    def close(self) -> None:
         """
         Retire this map, for example when another map takes over its file.
 
@@ -584,7 +584,7 @@ class PuidMap(object):
                     "Timed out waiting for a PUID lookup in progress; "
                     "the PUID mapping is retired all the same.")
 
-    def load(self, recur=False):
+    def load(self, recur: bool = False) -> None:
         """
         载入映射数据
         """
@@ -652,23 +652,23 @@ class TwoWayDict(UserDict):
     限制: key, value 均须为不可变对象，且不支持 .update() 方法
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         super(TwoWayDict, self).__init__()
         self._reversed = dict()
 
-    def get_key(self, value):
+    def get_key(self, value: str):
         """
         通过 value 查找 key
         """
         return self._reversed.get(value)
 
-    def del_value(self, value):
+    def del_value(self, value) -> None:
         """
         删除 value 及对应的 key
         """
         del self[self._reversed[value]]
 
-    def __setitem__(self, key, value):
+    def __setitem__(self, key, value) -> None:
         if self.get(key) != value:
             if key in self:
                 self.del_value(self[key])
@@ -677,7 +677,7 @@ class TwoWayDict(UserDict):
             self._reversed[value] = key
             return super(TwoWayDict, self).__setitem__(key, value)
 
-    def __delitem__(self, key):
+    def __delitem__(self, key) -> None:
         del self._reversed[self[key]]
         return super(TwoWayDict, self).__delitem__(key)
 

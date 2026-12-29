@@ -19,7 +19,7 @@ from .messages import produce_msg
 logger = logging.getLogger('itchat')
 
 
-def load_login(core):
+def load_login(core) -> None:
     core.login = login
     core.get_QRuuid = get_QRuuid
     core.get_QR = get_QR
@@ -33,8 +33,8 @@ def load_login(core):
     core.logout = logout
 
 
-def login(self, enableCmdQR=False, picDir=None, qrCallback=None,
-          loginCallback=None, exitCallback=None):
+def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
+          loginCallback=None, exitCallback=None) -> None:
     if self.alive or self.isLogging:
         logger.warning('itchat has already logged in.')
         return
@@ -92,7 +92,7 @@ def login(self, enableCmdQR=False, picDir=None, qrCallback=None,
     self.isLogging = False
 
 
-def verify_login(self):
+def verify_login(self) -> None:
     try:
         msg_list, contact_list = self.get_msg()
     except:
@@ -142,7 +142,7 @@ def get_QRuuid(self):
         return self.uuid
 
 
-def get_QR(self, uuid=None, enableCmdQR=False, picDir=None, qrCallback=None):
+def get_QR(self, uuid=None, enableCmdQR: bool | int = False, picDir=None, qrCallback=None) -> io.BytesIO:
     uuid = uuid or self.uuid
     picDir = picDir or config.DEFAULT_QR
     qrStorage = io.BytesIO()
@@ -181,7 +181,7 @@ def check_login(self, uuid=None):
         return '400'
 
 
-def process_login_info(core, loginContent):
+def process_login_info(core, loginContent) -> bool:
     """ when finish login (scanning qrcode)
      * syncUrl and fileUploadingUrl will be fetched
      * deviceid and msgid will be generated
@@ -278,7 +278,7 @@ def web_init(self):
     return dic
 
 
-def show_mobile_login(self):
+def show_mobile_login(self) -> ReturnValue:
     url = '%s/webwxstatusnotify?lang=zh_CN&pass_ticket=%s' % (
         self.loginInfo['url'], self.loginInfo['pass_ticket'])
     data = {
@@ -294,10 +294,10 @@ def show_mobile_login(self):
     return ReturnValue(rawResponse=r)
 
 
-def start_receiving(self, exitCallback=None, getReceivingFnOnly=False):
+def start_receiving(self, exitCallback=None, getReceivingFnOnly: bool = False):
     self.alive = True
 
-    def maintain_loop():
+    def maintain_loop() -> None:
         retryCount = 0
         while self.alive:
             try:
@@ -429,7 +429,7 @@ def get_msg(self):
     return dic['AddMsgList'], dic['ModContactList']
 
 
-def logout(self):
+def logout(self) -> ReturnValue:
     if self.alive:
         url = '%s/webwxlogout' % self.loginInfo['url']
         params = {

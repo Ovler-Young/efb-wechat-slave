@@ -14,7 +14,7 @@ class User(Chat):
     好友(:class:`Friend`)、群聊成员(:class:`Member`)，和公众号(:class:`MP`) 的基础类
     """
 
-    def __init__(self, raw, bot):
+    def __init__(self, raw, bot) -> None:
         super(User, self).__init__(raw, bot)
 
     @property
@@ -86,7 +86,7 @@ class User(Chat):
             except ValueError:
                 return False
 
-    def add(self, verify_content=''):
+    def add(self, verify_content: str = ''):
         """
         把当前用户加为好友
 
@@ -94,7 +94,7 @@ class User(Chat):
         """
         return self.bot.add_friend(user=self, verify_content=verify_content)
 
-    def accept(self, verify_content=''):
+    def accept(self, verify_content: str = ''):
         """
         接受当前用户为好友
 

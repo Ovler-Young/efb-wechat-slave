@@ -18,10 +18,10 @@ class Group(Chat):
     群聊对象
     """
 
-    def __init__(self, raw, bot):
+    def __init__(self, raw, bot) -> None:
         super(Group, self).__init__(raw, bot)
 
-    def raw_member_list(self, update=False):
+    def raw_member_list(self, update: bool = False):
         if update:
             self.update_group()
         return self.raw.get('MemberList', list())
@@ -54,7 +54,7 @@ class Group(Chat):
         else:
             return self.puid
 
-    def __contains__(self, user):
+    def __contains__(self, user) -> Member | None:
         user_name = get_user_name(user)
         for member in self.members:
             if member.user_name == user_name:
@@ -64,7 +64,7 @@ class Group(Chat):
         for member in self.members:
             yield member
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.members)
 
     def search(self, keywords=None, **attributes):
@@ -84,7 +84,7 @@ class Group(Chat):
         return self.members.search(keywords, **attributes)
 
     @property
-    def owner(self):
+    def owner(self) -> Member | None:
         """
         返回群主对象
         """
@@ -104,7 +104,7 @@ class Group(Chat):
         return self.raw.get('IsOwner') == 1 or self.owner == self.bot.self
 
     @property
-    def self(self):
+    def self(self) -> Member:
         """
         机器人自身 (作为群成员)
         """
@@ -113,7 +113,7 @@ class Group(Chat):
                 return member
         return Member(self.bot.core.loginInfo['User'], self)
 
-    def update_group(self, members_details=False):
+    def update_group(self, members_details: bool = False) -> None:
         """
         更新群聊的信息
 
@@ -129,7 +129,7 @@ class Group(Chat):
         super(Group, self).__init__(do(), self.bot)
 
     @handle_response()
-    def add_members(self, users, use_invitation=False):
+    def add_members(self, users, use_invitation: bool = False):
         """
         向群聊中加入用户
 

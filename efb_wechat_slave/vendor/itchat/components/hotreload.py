@@ -14,12 +14,12 @@ from .messages import produce_msg
 logger = logging.getLogger('itchat')
 
 
-def load_hotreload(core):
+def load_hotreload(core) -> None:
     core.dump_login_status = dump_login_status
     core.load_login_status = load_login_status
 
 
-def dump_login_status(self, fileDir=None):
+def dump_login_status(self, fileDir=None) -> None:
     fileDir = fileDir or self.hotReloadDir
     status = {
         'version': VERSION,
@@ -47,7 +47,7 @@ def dump_login_status(self, fileDir=None):
 
 
 def load_login_status(self, fileDir,
-                      loginCallback=None, exitCallback=None, recur=False):
+                      loginCallback=None, exitCallback=None, recur: bool = False):
     try:
         with open(fileDir, 'rb') as f:
             j = pickle.load(f)
@@ -117,7 +117,7 @@ def load_login_status(self, fileDir,
             'Ret': 0, }})
 
 
-def load_last_login_status(session, cookiesDict):
+def load_last_login_status(session, cookiesDict) -> None:
     try:
         session.cookies = requests.utils.cookiejar_from_dict({
             'webwxuvid': cookiesDict['webwxuvid'],

@@ -42,10 +42,10 @@ class Bot(object):
     """
 
     def __init__(
-            self, cache_path=None, console_qr=False, qr_path=None,
+            self, cache_path=None, console_qr: bool | int = False, qr_path=None,
             qr_callback=None, login_callback=None, logout_callback=None,
-            start_immediately=True
-    ):
+            start_immediately: bool = True
+    ) -> None:
         """
         :param cache_path:
             * 设置当前会话的缓存路径，并开启缓存功能；为 `None` (默认) 则不开启缓存功能。
@@ -108,10 +108,10 @@ class Bot(object):
 
         # atexit.register(self.cleanup)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.self.name)
 
-    def __unicode__(self):
+    def __unicode__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.self.name)
 
     @handle_response()
@@ -125,7 +125,7 @@ class Bot(object):
         return self.core.logout()
 
     @property
-    def alive(self):
+    def alive(self) -> bool:
         """
         若为登陆状态，则为 True，否则为 False
         """
@@ -133,7 +133,7 @@ class Bot(object):
         return self.core.alive
 
     @alive.setter
-    def alive(self, value):
+    def alive(self, value) -> None:
         self.core.alive = value
 
     def dump_login_status(self, cache_path=None):
@@ -142,7 +142,7 @@ class Bot(object):
 
     # chats
 
-    def enable_puid(self, path='wxpy_puid.pkl', puid_logs=None):
+    def enable_puid(self, path: str | os.PathLike[str] = 'wxpy_puid.pkl', puid_logs=None) -> PuidMap:
         """
         **可选操作:** 启用聊天对象的 :any:`puid <Chat.puid>` 属性::
 
@@ -177,7 +177,7 @@ class Bot(object):
         self.puid_map = puid_map
         return self.puid_map
 
-    def _stored_contacts(self):
+    def _stored_contacts(self) -> list[Friend | Group | MP]:
         """
         Friends, official accounts and groups as they are stored locally after
         login. Nothing is requested from the server, so groups are neither
@@ -205,7 +205,7 @@ class Bot(object):
 
     # Todo: itchat 中更新本地聊天对象时，缺少线程锁，导致 AttributeError: 'NoneType' object has no attribute 'get'
 
-    def chats(self, update=False):
+    def chats(self, update: bool = False):
         """
         获取所有聊天对象
 
@@ -215,7 +215,7 @@ class Bot(object):
         """
         return Chats(self.friends(update) + self.groups(update) + self.mps(update), self)
 
-    def _retrieve_itchat_storage(self, attr):
+    def _retrieve_itchat_storage(self, attr: str):
         with self.core.storageClass.updateLock:
             return getattr(self.core.storageClass, attr)
 
@@ -275,7 +275,7 @@ class Bot(object):
             return self._retrieve_itchat_storage('mpList')
 
     @handle_response(User)
-    def user_details(self, user_or_users, chunk_size=50):
+    def user_details(self, user_or_users, chunk_size: int = 50):
         """
         获取单个或批量获取多个用户的详细信息(地区、性别、签名等)，但不可用于群聊成员
 
@@ -325,7 +325,7 @@ class Bot(object):
     # add / create
 
     @handle_response()
-    def add_friend(self, user, verify_content=''):
+    def add_friend(self, user, verify_content: str = ''):
         """
         添加用户为好友
 
@@ -361,7 +361,7 @@ class Bot(object):
             autoUpdate=True
         )
 
-    def accept_friend(self, user, verify_content=''):
+    def accept_friend(self, user, verify_content: str = ''):
         """
         接受用户为好友
 
@@ -388,7 +388,7 @@ class Bot(object):
             if friend == user:
                 return friend
 
-    def create_group(self, users, topic=None):
+    def create_group(self, users, topic=None) -> Group:
         """
         创建一个新的群聊
 
@@ -448,7 +448,7 @@ class Bot(object):
 
     # messages / register
 
-    def _process_message(self, msg):
+    def _process_message(self, msg: Message) -> None:
         """
         处理接收到的消息
         """
@@ -463,7 +463,7 @@ class Bot(object):
 
         if config:
 
-            def process():
+            def process() -> None:
                 # noinspection PyBroadException
                 try:
                     ret = config.func(msg)
@@ -486,7 +486,7 @@ class Bot(object):
 
     def register(
             self, chats=None, msg_types=None,
-            except_self=True, run_async=True, enabled=True
+            except_self: bool = True, run_async: bool = True, enabled: bool = True
     ):
         """
         装饰器：用于注册消息配置
@@ -508,7 +508,7 @@ class Bot(object):
 
         return do_register
 
-    def _listen(self):
+    def _listen(self) -> None:
         # Todo: 在短时间内收到多条消息时，会偶尔漏收消息(Web 微信没有问题)
         try:
             logger.info('{}: started'.format(self))
@@ -530,7 +530,7 @@ class Bot(object):
             self.is_listening = False
             logger.info('{}: stopped'.format(self))
 
-    def start(self):
+    def start(self) -> None:
         """
         开始消息监听和处理 (登陆后会自动开始)
         """
@@ -542,7 +542,7 @@ class Bot(object):
         else:
             self.listening_thread = start_new_thread(self._listen)
 
-    def stop(self):
+    def stop(self) -> None:
         """
         停止消息监听和处理 (登出后会自动停止)
         """
@@ -553,7 +553,7 @@ class Bot(object):
         else:
             logger.warning('{} is not running.'.format(self))
 
-    def join(self):
+    def join(self) -> None:
         """
         堵塞进程，直到结束消息监听 (例如，机器人被登出时)
         """
@@ -563,7 +563,7 @@ class Bot(object):
                 logger.info('{}: joined'.format(self))
                 self.listening_thread.join()
 
-    def cleanup(self):
+    def cleanup(self) -> None:
         logger.info('{}: cleanup started'.format(self))
 
         # Save hot reload status first: once polling stops, the polling

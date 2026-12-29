@@ -6,6 +6,7 @@ import mimetypes
 import os
 import re
 import time
+from collections.abc import Callable
 from urllib.parse import quote
 from collections import OrderedDict
 
@@ -17,7 +18,7 @@ from ..storage import templates
 logger = logging.getLogger('itchat')
 
 
-def load_messages(core):
+def load_messages(core) -> None:
     core.send_raw_msg = send_raw_msg
     core.send_msg = send_msg
     core.upload_file = upload_file
@@ -28,13 +29,13 @@ def load_messages(core):
     core.revoke = revoke
 
 
-def get_download_fn(core, url, msgId):
+def get_download_fn(core, url, msgId) -> Callable[..., ReturnValue | bytes]:
     params = {
         'msgid': msgId,
         'skey': core.loginInfo['skey'], }
     headers = {'User-Agent': core.user_agent}
 
-    def download_fn(downloadDir=None):
+    def download_fn(downloadDir=None) -> ReturnValue | bytes:
         r = core.s.get(url, params=params, stream=True, headers=headers, timeout=config.TIMEOUT)
         tempStorage = io.BytesIO()
         for block in r.iter_content(1024):
@@ -52,8 +53,8 @@ def get_download_fn(core, url, msgId):
     return download_fn
 
 
-def get_attachment_download_fn(core, url, params, headers):
-    def download_atta(attaDir=None):
+def get_attachment_download_fn(core, url, params, headers) -> Callable[..., ReturnValue | bytes]:
+    def download_atta(attaDir=None) -> ReturnValue | bytes:
         r = core.s.get(url, params=params, stream=True, headers=headers, timeout=config.TIMEOUT)
         tempStorage = io.BytesIO()
         for block in r.iter_content(1024):
@@ -232,7 +233,7 @@ def produce_msg(core, msgList):
     return rl
 
 
-def produce_group_chat(core, msg):
+def produce_group_chat(core, msg) -> None:
     r = re.match('(@[0-9a-z]*?):<br/>(.*)$', msg['Content'])
     if r:
         actualUserName, content = r.groups()
@@ -269,7 +270,7 @@ def produce_group_chat(core, msg):
     utils.msg_formatter(msg, 'Content')
 
 
-def send_raw_msg(self, msgType, content, toUserName):
+def send_raw_msg(self, msgType, content, toUserName) -> ReturnValue:
     url = '%s/webwxsendmsg' % self.loginInfo['url']
     data = {
         'BaseRequest': self.loginInfo['BaseRequest'],
@@ -288,7 +289,7 @@ def send_raw_msg(self, msgType, content, toUserName):
     return ReturnValue(rawResponse=r)
 
 
-def send_msg(self, msg='Test Message', toUserName=None):
+def send_msg(self, msg: str = 'Test Message', toUserName=None):
     logger.debug('Request to send a text message to %s: %s' % (toUserName, msg))
     r = self.send_raw_msg(1, msg, toUserName)
     return r
@@ -316,8 +317,8 @@ def _prepare_file(fileDir, file_=None):
     return fileDict
 
 
-def upload_file(self, fileDir, isPicture=False, isVideo=False,
-                toUserName='filehelper', file_=None, preparedFile=None):
+def upload_file(self, fileDir, isPicture: bool = False, isVideo: bool = False,
+                toUserName: str = 'filehelper', file_=None, preparedFile=None) -> ReturnValue:
     logger.debug('Request to upload a %s: %s' % (
         'picture' if isPicture else 'video' if isVideo else 'file', fileDir))
     if not preparedFile:
@@ -351,8 +352,8 @@ def upload_file(self, fileDir, isPicture=False, isVideo=False,
     return ReturnValue(rawResponse=r)
 
 
-def upload_chunk_file(core, fileDir, fileSymbol, fileSize,
-                      file_, chunk, chunks, uploadMediaRequest):
+def upload_chunk_file(core, fileDir, fileSymbol: str, fileSize,
+                      file_, chunk: int, chunks: int, uploadMediaRequest: str):
     url = core.loginInfo.get('fileUrl', core.loginInfo['url']) + \
           '/webwxuploadmedia?f=json'
     # save it on server
@@ -533,7 +534,7 @@ def send(self, msg, toUserName=None, mediaId=None):
     return r
 
 
-def revoke(self, msgId, toUserName, localId=None):
+def revoke(self, msgId, toUserName, localId=None) -> ReturnValue:
     url = '%s/webwxrevokemsg' % self.loginInfo['url']
     data = {
         'BaseRequest': self.loginInfo['BaseRequest'],

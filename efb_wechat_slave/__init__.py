@@ -161,7 +161,7 @@ class WeChatChannel(SlaveChannel):
 
     QUOTE_DIVIDER = "- - - - - - - - - - - - - - -"
 
-    def __init__(self, instance_id: Optional[InstanceID] = None):
+    def __init__(self, instance_id: Optional[InstanceID] = None) -> None:
         """
         Initialize the channel
 
@@ -195,7 +195,7 @@ class WeChatChannel(SlaveChannel):
         # but a QR code waits for its scan without holding up other channels.
         self._start_released.wait()
 
-    def _first_login(self):
+    def _first_login(self) -> None:
         """Log in for the first time, which also sets up the managers."""
         with self._login_lock:
             try:
@@ -209,7 +209,7 @@ class WeChatChannel(SlaveChannel):
         if not self.bot.alive:
             self.exit_callback()
 
-    def _relogin(self):
+    def _relogin(self) -> None:
         """Log in again. Called with ``_login_lock`` held, which it releases."""
         try:
             logged_in = self._keep_logging_in()
@@ -256,7 +256,7 @@ class WeChatChannel(SlaveChannel):
     def _not_logged_in_text(self) -> str:
         return self._("WeChat is not logged in yet, waiting for a QR code scan.")
 
-    def load_config(self):
+    def load_config(self) -> None:
         """
         Load configuration from path specified by the framework.
 
@@ -275,7 +275,7 @@ class WeChatChannel(SlaveChannel):
     # Utilities
     #
 
-    def console_qr_code(self, uuid, status, qrcode=None):
+    def console_qr_code(self, uuid, status, qrcode=None) -> None:
         status = int(status)
         if self.qr_uuid == (uuid, status):
             return
@@ -309,7 +309,7 @@ class WeChatChannel(SlaveChannel):
                                 "https://login.weixin.qq.com/qrcode/{0}").format(uuid)
             return self.logger.log(99, qr)
 
-    def master_qr_code(self, uuid, status, qrcode=None):
+    def master_qr_code(self, uuid, status, qrcode=None) -> None:
         status = int(status)
         if self.qr_uuid == (uuid, status):
             return
@@ -328,7 +328,7 @@ class WeChatChannel(SlaveChannel):
                 text = self._("Scan this QR code with WeChat to log in.")
             self._show_in_master('qr', text, "https://login.weixin.qq.com/l/" + uuid)
 
-    def _show_login_failure(self, error: Exception):
+    def _show_login_failure(self, error: Exception) -> None:
         """Tell the user why logging in failed, with any link in the reason also as a QR code."""
         reason = str(error) or type(error).__name__
         if isinstance(error, requests.RequestException):
@@ -341,7 +341,7 @@ class WeChatChannel(SlaveChannel):
             url = link.group().rstrip(".,;)")
             self._show_in_master('link', url, url)
 
-    def _show_in_master(self, kind: str, text: str, qr: Optional[str] = None):
+    def _show_in_master(self, kind: str, text: str, qr: Optional[str] = None) -> None:
         """Show a message about logging in, in place of the last one of its kind.
 
         With ``qr``, the message is a picture of it as a QR code. Never raises.
@@ -378,7 +378,7 @@ class WeChatChannel(SlaveChannel):
         except Exception:
             self.logger.exception("Failed to show the login in the master channel.")
 
-    def _notify_master(self, text: str):
+    def _notify_master(self, text: str) -> None:
         """Send a text notice to the master channel. Never raises."""
         try:
             if not getattr(coordinator, 'master', None):
@@ -395,7 +395,7 @@ class WeChatChannel(SlaveChannel):
             self.logger.exception(
                 "Failed to send a notice to the master channel.")
 
-    def _hold_messages_for_relogin(self):
+    def _hold_messages_for_relogin(self) -> None:
         """Hold outgoing messages once the QR code scan is confirmed.
 
         Only applies while logging in again: the first login has no previous
@@ -404,7 +404,7 @@ class WeChatChannel(SlaveChannel):
         if self._relogin_in_progress:
             self.done_reauth.clear()
 
-    def _wait_for_reauth(self):
+    def _wait_for_reauth(self) -> None:
         """Wait for a re-login to finish once its QR code scan is confirmed.
 
         The hold begins when the scan is confirmed: from then on the new
@@ -422,7 +422,7 @@ class WeChatChannel(SlaveChannel):
             raise EFBMessageError(
                 self._("WeChat is re-logging in, please retry later."))
 
-    def _retire_puid_map(self, bot):
+    def _retire_puid_map(self, bot) -> None:
         """Stop the chat ID mapping of a replaced session from being saved.
 
         Otherwise it would overwrite the mapping of the session that
@@ -437,7 +437,7 @@ class WeChatChannel(SlaveChannel):
             self.logger.exception(
                 "Failed to retire the chat ID mapping of the previous session.")
 
-    def _schedule_contact_refresh(self, bot: wxpy.Bot, after_refresh: bool = False):
+    def _schedule_contact_refresh(self, bot: wxpy.Bot, after_refresh: bool = False) -> None:
         """Schedule the next contact refresh of a login session.
 
         Nothing is scheduled for a session that is no longer in use or once
@@ -458,14 +458,14 @@ class WeChatChannel(SlaveChannel):
             self._contact_refresh_timer = timer
             timer.start()
 
-    def _cancel_contact_refresh(self):
+    def _cancel_contact_refresh(self) -> None:
         """Cancel the scheduled contact refresh, if any."""
         with self._contact_refresh_lock:
             if self._contact_refresh_timer:
                 self._contact_refresh_timer.cancel()
             self._contact_refresh_timer = None
 
-    def _refresh_contacts(self, bot: wxpy.Bot):
+    def _refresh_contacts(self, bot: wxpy.Bot) -> None:
         """Fetch the contact list and store the latest profile of every chat.
 
         Chat IDs are matched by profile when logging in again, so the stored
@@ -493,7 +493,7 @@ class WeChatChannel(SlaveChannel):
             self._schedule_contact_refresh(bot, after_refresh=True)
 
     @staticmethod
-    def _login_time(bot):
+    def _login_time(bot: wxpy.Bot) -> float | None:
         """When the session of the bot logged in, in seconds since the epoch.
 
         Taken from the login time saved with the session, which is kept
@@ -506,7 +506,7 @@ class WeChatChannel(SlaveChannel):
             return None
         return login_time / 1000
 
-    def _schedule_session_notice(self, bot: wxpy.Bot):
+    def _schedule_session_notice(self, bot: wxpy.Bot) -> None:
         """Schedule the notice that the session may end soon, replacing any earlier one.
 
         If that time has already passed, the notice is sent right away.
@@ -523,13 +523,13 @@ class WeChatChannel(SlaveChannel):
         self._session_notice_timer = timer
         timer.start()
 
-    def _cancel_session_notice(self):
+    def _cancel_session_notice(self) -> None:
         """Cancel the scheduled session notice, if any."""
         if self._session_notice_timer:
             self._session_notice_timer.cancel()
         self._session_notice_timer = None
 
-    def _send_session_notice(self, bot: wxpy.Bot):
+    def _send_session_notice(self, bot: wxpy.Bot) -> None:
         """Tell the user the session may end soon, while it is still in use."""
         if bot is not self.bot or self._stop_polling_event.is_set() or not bot.alive:
             return
@@ -541,7 +541,7 @@ class WeChatChannel(SlaveChannel):
             "time, and scan the QR code that follows."
         ).format(days=days, limit=self.SESSION_EXPIRY_DAYS))
 
-    def exit_callback(self):
+    def exit_callback(self) -> None:
         """Log in again at once when a session ends."""
         if self._stop_polling_event.is_set():
             return
@@ -558,7 +558,7 @@ class WeChatChannel(SlaveChannel):
         self._notify_master(text)
         threading.Thread(target=self._relogin, name="EWS reauth thread", daemon=True).start()
 
-    def poll(self):
+    def poll(self) -> None:
         # The first login may still be waiting for its QR code to be scanned.
         while not self._logged_in.wait(1):
             if self._stop_polling_event.is_set():
@@ -802,7 +802,7 @@ class WeChatChannel(SlaveChannel):
             'WeChat message is assigned with unique ID: %s', msg.uid)
         return msg
 
-    def send_status(self, status: Status):
+    def send_status(self, status: Status) -> None:
         if isinstance(status, MessageRemoval):
             if not isinstance(status.message.author, SelfChatMember):
                 raise EFBOperationNotSupported(
@@ -948,7 +948,7 @@ class WeChatChannel(SlaveChannel):
         self.exit_callback()
         return self._("Done.")
 
-    def authenticate(self, qr_reload, first_start=False):
+    def authenticate(self, qr_reload: str, first_start=False) -> None:
         if not first_start:
             # Outgoing messages are held from the moment the QR code scan
             # is confirmed (see the QR code callbacks), not from here.
@@ -1023,7 +1023,7 @@ class WeChatChannel(SlaveChannel):
         else:
             return chat
 
-    def stop_polling(self):
+    def stop_polling(self) -> None:
         if self._stop_polling_event.is_set():
             self.done_reauth.set()
         # Set first: the session ending below must not start a new login.

@@ -4,6 +4,7 @@ from __future__ import unicode_literals
 import logging
 import time
 from collections import Counter
+from collections.abc import Sequence
 
 from typing import List, TYPE_CHECKING, TypeVar
 
@@ -21,7 +22,7 @@ class Chats(List[_T]):
     多个聊天对象的合集，可用于搜索或统计
     """
 
-    def __init__(self, chat_list=None, source=None):
+    def __init__(self, chat_list=None, source=None) -> None:
         if chat_list:
             super(Chats, self).__init__(chat_list)
         self.source = source
@@ -44,7 +45,7 @@ class Chats(List[_T]):
         :rtype: :class:`wxpy.Chats`
         """
 
-        def match(chat):
+        def match(chat) -> bool | None:
 
             if not match_name(chat, keywords):
                 return
@@ -54,7 +55,7 @@ class Chats(List[_T]):
 
         return Chats(filter(match, self), self.source)
 
-    def stats(self, attribs=('sex', 'province', 'city')):
+    def stats(self, attribs: Sequence[str] = ('sex', 'province', 'city')):
         """
         统计各属性的分布情况
 
@@ -72,7 +73,7 @@ class Chats(List[_T]):
             ret[attr] = attr_stat(self, attr)
         return ret
 
-    def stats_text(self, total=True, sex=True, top_provinces=10, top_cities=10):
+    def stats_text(self, total: bool = True, sex: bool = True, top_provinces: int = 10, top_cities: int = 10) -> str:
         """
         简单的统计结果的文本
 
@@ -88,7 +89,7 @@ class Chats(List[_T]):
         from ...api.consts import MALE
         from ...api.bot import Bot
 
-        def top_n_text(attr, n):
+        def top_n_text(attr: str, n):
             top_n = list(filter(lambda x: x[0], stats[attr].most_common()))[:n]
             top_n = ['{}: {} ({:.2%})'.format(k, v, v / len(self)) for k, v in top_n]
             return '\n'.join(top_n)
@@ -140,7 +141,7 @@ class Chats(List[_T]):
 
         return text
 
-    def add_all(self, interval=3, verify_content=''):
+    def add_all(self, interval: float = 3, verify_content: str = '') -> None:
         """
         将合集中的所有用户加为好友，请小心应对调用频率限制！
 

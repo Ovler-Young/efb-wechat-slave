@@ -24,7 +24,7 @@ class Groups(list):
     shadow_group_user_names: List[str] = []
     valid_group_user_names: List[str] = []
 
-    def __init__(self, group_list=None):
+    def __init__(self, group_list=None) -> None:
         if group_list:
             # Web 微信服务端似乎有个 BUG，会返回不存在的群
             # 具体表现为: 名称为先前退出的群，但成员列表却完全陌生
@@ -68,7 +68,7 @@ class Groups(list):
                 if not isinstance(user, User):
                     raise TypeError('expected `User`, got {} (type: {})'.format(user, type(user)))
 
-        def match(group):
+        def match(group) -> bool | None:
             if not match_name(group, keywords):
                 return
             if users:

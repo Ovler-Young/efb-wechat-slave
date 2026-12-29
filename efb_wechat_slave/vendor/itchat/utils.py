@@ -20,7 +20,7 @@ emojiRegex = re.compile(r'<span class="emoji emoji(.{1,10})"></span>')
 BLOCK = None
 
 
-def get_block():
+def get_block() -> str:
     global BLOCK
     if BLOCK is not None:
         return BLOCK
@@ -46,11 +46,11 @@ for k in ('UniFriend', 'Sex', 'AppAccountFlag', 'VerifyFlag', 'ChatRoomId', 'Hid
 friendInfoTemplate['MemberList'] = []
 
 
-def clear_screen():
+def clear_screen() -> None:
     os.system('cls' if config.OS == 'Windows' else 'clear')
 
 
-def __fix_miss_match(m):
+def __fix_miss_match(m) -> str:
     return '<span class="emoji emoji{}"></span>' \
         .format({
                     '1f63c': '1f601', '1f639': '1f602', '1f63a': '1f603',
@@ -59,7 +59,7 @@ def __fix_miss_match(m):
                 }.get(m.group(1), m.group(1)))
 
 
-def _emoji_debugger(d, k):
+def _emoji_debugger(d, k) -> str:
     s = d[k].replace('<span class="emoji emoji1f450"></span',
                      '<span class="emoji emoji1f450"></span>')  # fix missing bug
 
@@ -79,7 +79,7 @@ def _emoji_formatter(m):
                 ).encode('utf8').decode('unicode-escape', 'replace')
 
 
-def emoji_formatter(d, k):
+def emoji_formatter(d, k) -> None:
     """ _emoji_debugger is for bugs about emoji match caused by wechat backstage
     like :face with tears of joy: will be replaced with :cat face with tears of joy:
     """
@@ -88,13 +88,13 @@ def emoji_formatter(d, k):
     d[k] = emojiRegex.sub(_emoji_formatter, d[k])
 
 
-def msg_formatter(d, k):
+def msg_formatter(d, k) -> None:
     emoji_formatter(d, k)
     d[k] = d[k].replace('<br/>', '\n')
     d[k] = unescape(d[k])
 
 
-def check_file(fileDir):
+def check_file(fileDir) -> bool:
     try:
         with open(fileDir):
             pass
@@ -103,7 +103,7 @@ def check_file(fileDir):
         return False
 
 
-def print_qr(fileDir):
+def print_qr(fileDir) -> None:
     if config.OS == 'Darwin':
         subprocess.call(['open', fileDir])
     elif config.OS == 'Linux':
@@ -112,7 +112,7 @@ def print_qr(fileDir):
         os.startfile(fileDir)
 
 
-def print_cmd_qr(qrText, white=None, black='  ', enableCmdQR=True):
+def print_cmd_qr(qrText, white=None, black: str = '  ', enableCmdQR: bool | int = True) -> None:
     if white is None:
         white = get_block()
     blockCount = int(enableCmdQR)
@@ -142,7 +142,7 @@ def search_dict_list(l, key, value):
             return i
 
 
-def print_line(msg, oneLine=False):
+def print_line(msg, oneLine: bool = False) -> None:
     if oneLine:
         sys.stdout.write(' ' * 40 + '\r')
         sys.stdout.flush()
@@ -153,7 +153,7 @@ def print_line(msg, oneLine=False):
     sys.stdout.flush()
 
 
-def test_connect(retryTime=5):
+def test_connect(retryTime: int = 5) -> bool | None:
     for i in range(retryTime):
         try:
             server = urlsplit(config.BASE_URL)
@@ -181,7 +181,7 @@ def get_image_postfix(data):
     return ''
 
 
-def update_info_dict(oldInfoDict, newInfoDict):
+def update_info_dict(oldInfoDict, newInfoDict) -> None:
     """ only normal values will be updated here
         because newInfoDict is normal dict, so it's not necessary to consider templates
     """

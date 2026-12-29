@@ -9,10 +9,14 @@ import threading
 import weakref
 from contextlib import suppress
 from functools import wraps
+from typing import TYPE_CHECKING
 
 import requests
 
 from ..exceptions import ResponseError
+
+if TYPE_CHECKING:
+    from ..api.chats import Chat
 
 
 def decode_text_from_webwx(text):
@@ -27,7 +31,7 @@ def decode_text_from_webwx(text):
     return text
 
 
-def check_response_body(response_body):
+def check_response_body(response_body) -> None:
     """
     检查 response body: err_code 不为 0 时抛出 :class:`ResponseError` 异常
 
@@ -99,7 +103,7 @@ def handle_response(to_class=None):
     return decorator
 
 
-def ensure_list(x, except_false=True):
+def ensure_list(x, except_false: bool = True):
     """
     若传入的对象不为列表，则转化为列表
 
@@ -127,7 +131,7 @@ def prepare_keywords(keywords):
     return map(lambda x: x.lower(), keywords)
 
 
-def match_attributes(obj, **attributes):
+def match_attributes(obj, **attributes) -> bool:
     """
     判断对象是否匹配输入的属性条件
 
@@ -144,7 +148,7 @@ def match_attributes(obj, **attributes):
     return True
 
 
-def match_name(chat, keywords):
+def match_name(chat, keywords) -> bool:
     """
     判断一个 Chat 对象的名称是否包含了所有的关键词 (不区分大小写)
 
@@ -225,7 +229,7 @@ def get_user_name(user_or_users):
     return smart_map(get_one, user_or_users)
 
 
-def get_receiver(receiver=None):
+def get_receiver(receiver=None) -> 'Chat':
     """
     获得作为接收者的聊天对象
 
@@ -250,7 +254,7 @@ def get_receiver(receiver=None):
         raise TypeError('expected Chat, Bot, str, True or None')
 
 
-def enhance_webwx_request(bot, sync_check_timeout=(10, 30), webwx_sync_timeout=(10, 20)):
+def enhance_webwx_request(bot, sync_check_timeout: tuple[float, float] = (10, 30), webwx_sync_timeout: tuple[float, float] = (10, 20)) -> None:
     """
     针对 Web 微信增强机器人的网络请求
 
@@ -270,7 +274,7 @@ def enhance_webwx_request(bot, sync_check_timeout=(10, 30), webwx_sync_timeout=(
                      '&pass_ticket={li[pass_ticket]}'.format(li=login_info)
 
     # noinspection PyProtectedMember
-    def customized_request(method, url, **kwargs):
+    def customized_request(method, url, **kwargs) -> requests.Response:
         """
         根据 请求方法 和 url 灵活调整各种参数
         """
@@ -338,7 +342,7 @@ def get_text_without_at_bot(msg):
     return text
 
 
-def start_new_thread(target, args=(), kwargs=None, daemon=True, use_caller_name=False):
+def start_new_thread(target, args=(), kwargs=None, daemon=True, use_caller_name=False) -> threading.Thread:
     """
     启动一个新的进程，需要时自动为进程命名，并返回这个线程
 

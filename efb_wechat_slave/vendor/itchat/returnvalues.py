@@ -21,7 +21,7 @@ class ReturnValue(dict):
             print(ReturnValue(returnDict))
     """
 
-    def __init__(self, returnValueDict={}, rawResponse=None):
+    def __init__(self, returnValueDict={}, rawResponse=None) -> None:
         if rawResponse:
             try:
                 returnValueDict = rawResponse.json()
@@ -52,11 +52,11 @@ class ReturnValue(dict):
     def __bool__(self):
         return self.__nonzero__()
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{%s}' % ', '.join(
             ['%s: %s' % (repr(k), repr(v)) for k, v in self.items()])
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<ItchatReturnValue: %s>' % self.__str__()
 
 

@@ -16,7 +16,7 @@ def contact_change(fn):
 
 
 class Storage(object):
-    def __init__(self, core):
+    def __init__(self, core) -> None:
         self.userName = None
         self.nickName = None
         self.updateLock = Lock()
@@ -41,7 +41,7 @@ class Storage(object):
             'chatroomList': self.chatroomList,
             'lastInputUserName': self.lastInputUserName, }
 
-    def loads(self, j):
+    def loads(self, j) -> None:
         self.userName = j.get('userName', None)
         self.nickName = j.get('nickName', None)
         del self.memberList[:]
