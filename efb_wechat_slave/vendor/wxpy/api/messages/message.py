@@ -134,13 +134,12 @@ class Message(object):
         """
         消息中文件的文件名
         """
-        try:
+        if self.type == ATTACHMENT:
             # Use filename in XML if possible to avoid improper escape of file name in JSON data
-            xml_title = ETree.fromstring(self.raw['Content']).find('./appmsg/title')
-            if xml_title and xml_title.text:
-                return xml_title.text
-        except (TypeError, KeyError, ValueError, ETree.ParseError):
-            pass
+            with suppress(TypeError, KeyError, ValueError, ETree.ParseError):
+                title = ETree.fromstring(self.raw['Content']).findtext('./appmsg/title')
+                if title:
+                    return title
         return self.raw.get('FileName')
 
     @property
@@ -287,7 +286,10 @@ class Message(object):
         位置消息中的地理位置信息
         """
         try:
-            ret = ETree.fromstring(self.raw['OriContent']).find('location').attrib
+            element = ETree.fromstring(self.raw['OriContent']).find('location')
+            if element is None:
+                return None
+            ret = element.attrib
             try:
                 ret['x'] = float(ret['x'])
                 ret['y'] = float(ret['y'])
@@ -304,8 +306,7 @@ class Message(object):
         """被撤回消息的消息 ID"""
         if self.type == NOTE and 'revokemsg' in self.raw['Content']:
             try:
-                element = ETree.fromstring(self.raw['Content']).find('.//msgid')
-                return int(element.text)
+                return int(ETree.fromstring(self.raw['Content']).findtext('.//msgid', ''))
             except (TypeError, KeyError, ValueError, ETree.ParseError):
                 pass
 
@@ -387,9 +388,7 @@ class Message(object):
         Name of the WeChat app the message is sent with, if available
         """
         with suppress(TypeError, KeyError, ValueError, ETree.ParseError):
-            ret = ETree.fromstring(self.raw['Content']).find('./appinfo/appname')
-            if ret:
-                return ret.text
+            return ETree.fromstring(self.raw['Content']).findtext('./appinfo/appname') or None
         return None
 
     def _get_chat_by_user_name(self, user_name):

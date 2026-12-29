@@ -195,7 +195,7 @@ class SlaveMessageManager:
 
     NEW_CHAT_PATTERNS = {
         "invited you to a group", "グループチャットに参加しました",
-        "现在可以开始聊天了。", "Start chatting!", "チャットを始めましょう!"
+        "现在可以开始聊天了。", "Start chatting!", "チャットを始めましょう!",
         "You've joined this group chat.",
         "邀请你加入了群聊", "邀请你和", "invited you and",
         "invited you to a group chat with"

@@ -426,7 +426,7 @@ def get_head_img(self, userName=None, chatroomUserName=None, picDir=None) -> Ret
             url = '%s/webwxgetheadimg' % self.loginInfo['url']
         else:
             chatroom = self.storageClass.search_chatrooms(userName=chatroomUserName)
-            if chatroomUserName is None:
+            if chatroom is None:
                 return ReturnValue({'BaseResponse': {
                     'ErrMsg': 'No chatroom found',
                     'Ret': -1001, }})

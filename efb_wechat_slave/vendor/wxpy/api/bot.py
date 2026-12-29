@@ -1,12 +1,12 @@
 # coding: utf-8
 from __future__ import unicode_literals
 
-import atexit
 import functools
 import logging
 import os.path
 import tempfile
 import time
+from contextlib import suppress
 from pprint import pformat
 from threading import Thread
 

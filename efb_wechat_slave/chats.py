@@ -83,7 +83,7 @@ class ChatManager:
         # self.logger.debug("Converting WXPY chat %r, %sin recursive mode", chat, '' if recursive else 'not ')
         # self.logger.debug("WXPY chat with ID: %s, name: %s, alias: %s;", chat.puid, chat.nick_name, chat.alias)
         if chat is None:
-            return self.MISSING_USER
+            return self.MISSING_CHAT
 
         cache_key = chat.puid
 
@@ -160,21 +160,6 @@ class ChatManager:
                 chat: wxpy.Chat = wxpy.Chat(wxpy.utils.wrap_user_name(uid), self.bot)
             else:
                 chat = wxpy.utils.ensure_one(self.bot.search(puid=uid))
-            return self.wxpy_chat_to_efb_chat(chat)
-        except ValueError:
-            if not refresh:
-                return self.search_chat(uid, refresh=True)
-            else:
-                raise EFBChatNotFound()
-
-    def search_member(self, uid: str, member_id: str, refresh: bool = False) -> Chat:
-        group = self.search_chat(uid)
-        if not isinstance(group, wxpy.Group):
-            raise EFBChatNotFound()
-        try:
-            if refresh:
-                self.bot.chats(True)
-            chat: wxpy.Chat = wxpy.utils.ensure_one(group.search(puid=member_id))
             return self.wxpy_chat_to_efb_chat(chat)
         except ValueError:
             if not refresh:

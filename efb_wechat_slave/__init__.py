@@ -923,12 +923,13 @@ class WeChatChannel(SlaveChannel):
         else:
             return self.set_alias.desc  # type: ignore
 
-        chat = self.bot.search(cid)
+        chats = self.bot.search(puid=cid)
 
-        if not chat:
+        if not chats:
             return self._("Chat {0} is not found.").format(cid)
 
-        if not isinstance(chat, wxpy.User):
+        chat = chats[0]
+        if not isinstance(chat, wxpy.Friend):
             return self._("Remark name is only applicable to friends.")
 
         chat.set_remark_name(alias)
@@ -1003,7 +1004,7 @@ class WeChatChannel(SlaveChannel):
             self.bot.accept_friend(
                 user=username, verify_content=verify_information)
         except wxpy.ResponseError as r:
-            return self._("Error occurred while processing (AF02).") + "n\n{}: {!r}".format(r.err_code, r.err_msg)
+            return self._("Error occurred while processing (AF02).") + "\n\n{}: {!r}".format(r.err_code, r.err_msg)
         return self._("Request accepted.")
 
     def get_chats(self) -> List[Chat]:
