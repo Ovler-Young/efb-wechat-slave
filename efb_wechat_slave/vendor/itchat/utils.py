@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import copy
 import logging
 import os
@@ -7,20 +9,27 @@ import subprocess
 import sys
 import traceback
 
+from collections.abc import Iterable
 from html import unescape
-from typing import Dict, Union
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 from urllib.parse import urlsplit
 
 from . import config
 
+if TYPE_CHECKING:
+    from .core import Core
+
 logger = logging.getLogger('itchat')
+
+_T = TypeVar('_T')
+_D = TypeVar('_D', bound='dict[str, Any]')
 
 emojiRegex = re.compile(r'<span class="emoji emoji(.{1,10})"></span>')
 
-BLOCK = None
+BLOCK: str | None = None
 
 
-def get_block():
+def get_block() -> str:
     global BLOCK
     if BLOCK is not None:
         return BLOCK
@@ -34,7 +43,7 @@ def get_block():
         BLOCK = b
     return BLOCK
 
-friendInfoTemplate: Dict[str, Union[int, str, list]] = {}
+friendInfoTemplate: dict[str, int | str | list[dict[str, Any]]] = {}
 for k in ('UserName', 'City', 'DisplayName', 'PYQuanPin', 'RemarkPYInitial', 'Province',
           'KeyWord', 'RemarkName', 'PYInitial', 'EncryChatRoomId', 'Alias', 'Signature',
           'NickName', 'RemarkPYQuanPin', 'HeadImgUrl'):
@@ -43,14 +52,14 @@ for k in ('UniFriend', 'Sex', 'AppAccountFlag', 'VerifyFlag', 'ChatRoomId', 'Hid
           'AttrStatus', 'SnsFlag', 'MemberCount', 'OwnerUin', 'ContactFlag', 'Uin',
           'StarFriend', 'Statues'):
     friendInfoTemplate[k] = 0
-friendInfoTemplate['MemberList'] = []
+friendInfoTemplate['MemberList'] = cast('list[dict[str, Any]]', [])
 
 
-def clear_screen():
+def clear_screen() -> None:
     os.system('cls' if config.OS == 'Windows' else 'clear')
 
 
-def __fix_miss_match(m):
+def __fix_miss_match(m: re.Match[str]) -> str:
     return '<span class="emoji emoji{}"></span>' \
         .format({
                     '1f63c': '1f601', '1f639': '1f602', '1f63a': '1f603',
@@ -59,14 +68,14 @@ def __fix_miss_match(m):
                 }.get(m.group(1), m.group(1)))
 
 
-def _emoji_debugger(d, k):
+def _emoji_debugger(d: dict[str, Any], k: str) -> str:
     s = d[k].replace('<span class="emoji emoji1f450"></span',
                      '<span class="emoji emoji1f450"></span>')  # fix missing bug
 
     return emojiRegex.sub(__fix_miss_match, s)
 
 
-def _emoji_formatter(m):
+def _emoji_formatter(m: re.Match[str]) -> str:
     s = m.group(1)
     if len(s) == 6:
         return ('\\U%s\\U%s' % (s[:2].rjust(8, '0'), s[2:].rjust(8, '0'))
@@ -79,7 +88,7 @@ def _emoji_formatter(m):
                 ).encode('utf8').decode('unicode-escape', 'replace')
 
 
-def emoji_formatter(d, k):
+def emoji_formatter(d: dict[str, Any], k: str) -> None:
     """ _emoji_debugger is for bugs about emoji match caused by wechat backstage
     like :face with tears of joy: will be replaced with :cat face with tears of joy:
     """
@@ -88,13 +97,13 @@ def emoji_formatter(d, k):
     d[k] = emojiRegex.sub(_emoji_formatter, d[k])
 
 
-def msg_formatter(d, k):
+def msg_formatter(d: dict[str, Any], k: str) -> None:
     emoji_formatter(d, k)
     d[k] = d[k].replace('<br/>', '\n')
     d[k] = unescape(d[k])
 
 
-def check_file(fileDir):
+def check_file(fileDir: str) -> bool:
     try:
         with open(fileDir):
             pass
@@ -103,16 +112,16 @@ def check_file(fileDir):
         return False
 
 
-def print_qr(fileDir):
+def print_qr(fileDir: str) -> None:
     if config.OS == 'Darwin':
         subprocess.call(['open', fileDir])
     elif config.OS == 'Linux':
         subprocess.call(['xdg-open', fileDir])
     else:
-        os.startfile(fileDir)
+        os.startfile(fileDir)  # pyrefly: ignore[missing-attribute]  # exists on Windows, the system left over
 
 
-def print_cmd_qr(qrText, white=None, black='  ', enableCmdQR=True):
+def print_cmd_qr(qrText: str, white: str | None = None, black: str = '  ', enableCmdQR: bool | int = True) -> None:
     if white is None:
         white = get_block()
     blockCount = int(enableCmdQR)
@@ -128,13 +137,13 @@ def print_cmd_qr(qrText, white=None, black='  ', enableCmdQR=True):
     sys.stdout.flush()
 
 
-def struct_friend_info(knownInfo):
-    member = copy.deepcopy(friendInfoTemplate)
+def struct_friend_info(knownInfo: dict[str, Any]) -> dict[str, Any]:
+    member = cast('dict[str, Any]', copy.deepcopy(friendInfoTemplate))
     for k, v in copy.deepcopy(knownInfo).items(): member[k] = v
     return member
 
 
-def search_dict_list(l, key, value):
+def search_dict_list(l: Iterable[_D], key: str, value: object) -> _D | None:
     """ Search a list of dict
         * return dict with specific value & key """
     for i in l:
@@ -142,7 +151,7 @@ def search_dict_list(l, key, value):
             return i
 
 
-def print_line(msg, oneLine=False):
+def print_line(msg: str, oneLine: bool = False) -> None:
     if oneLine:
         sys.stdout.write(' ' * 40 + '\r')
         sys.stdout.flush()
@@ -153,7 +162,7 @@ def print_line(msg, oneLine=False):
     sys.stdout.flush()
 
 
-def test_connect(retryTime=5):
+def test_connect(retryTime: int = 5) -> bool | None:
     for i in range(retryTime):
         try:
             server = urlsplit(config.BASE_URL)
@@ -165,12 +174,12 @@ def test_connect(retryTime=5):
                 return False
 
 
-def contact_deep_copy(core, contact):
+def contact_deep_copy(core: Core, contact: _T) -> _T:
     with core.storageClass.updateLock:
         return copy.deepcopy(contact)
 
 
-def get_image_postfix(data):
+def get_image_postfix(data: bytes) -> str:
     data = data[:20]
     if b'GIF' in data:
         return 'gif'
@@ -181,7 +190,7 @@ def get_image_postfix(data):
     return ''
 
 
-def update_info_dict(oldInfoDict, newInfoDict):
+def update_info_dict(oldInfoDict: dict[str, Any], newInfoDict: dict[str, Any]) -> None:
     """ only normal values will be updated here
         because newInfoDict is normal dict, so it's not necessary to consider templates
     """

@@ -1,16 +1,28 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import functools
 import json
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from ...itchat.returnvalues import ReturnValue
 
 from .misc import handle_response
 
+if TYPE_CHECKING:
+    from ..api.bot import Bot
+    from ..api.chats import Chat
+
 
 class BaseRequest(object):
-    def __init__(self, bot, uri, params=None):
+    # request() with the method of the same name
+    get: Callable[..., ReturnValue]
+    post: Callable[..., ReturnValue]
+    put: Callable[..., ReturnValue]
+    delete: Callable[..., ReturnValue]
+
+    def __init__(self, bot: Bot, uri: str, params: dict[str, Any] | None = None) -> None:
         """
         基本的 Web 微信请求模板，可用于修改后发送请求
 
@@ -26,7 +38,7 @@ class BaseRequest(object):
         self.bot = bot
         self.url = self.bot.core.loginInfo['url'] + uri
         self.params = params
-        self.data = {'BaseRequest': self.bot.core.loginInfo['BaseRequest']}
+        self.data: dict[str, Any] = {'BaseRequest': self.bot.core.loginInfo['BaseRequest']}
         self.headers = {
             'ContentType': 'application/json; charset=UTF-8',
             'User-Agent': bot.user_agent
@@ -37,7 +49,7 @@ class BaseRequest(object):
                 self.request, method=method.upper()
             ))
 
-    def request(self, method, to_class=None):
+    def request(self, method: str, to_class: type[Chat] | None = None) -> Any:
         """
         (在完成修改后) 发送请求
 
@@ -46,18 +58,18 @@ class BaseRequest(object):
         """
 
         if self.data:
-            self.data = json.dumps(self.data, ensure_ascii=False).encode('utf-8')
+            data = json.dumps(self.data, ensure_ascii=False).encode('utf-8')
         else:
-            self.data = None
+            data = None
 
         @handle_response(to_class)
-        def do():
+        def do() -> ReturnValue:
             return ReturnValue(
                 rawResponse=self.bot.core.s.request(
                     method=method,
                     url=self.url,
                     params=self.params,
-                    data=self.data,
+                    data=data,
                     headers=self.headers
                 ))
 

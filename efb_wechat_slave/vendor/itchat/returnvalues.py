@@ -1,8 +1,13 @@
 # coding=utf-8
-TRANSLATE = 'Chinese'
+from collections.abc import Mapping
+from typing import Any
+
+import requests
+
+TRANSLATE: str = 'Chinese'
 
 
-class ReturnValue(dict):
+class ReturnValue(dict[str, Any]):
     """ turn return value of itchat into a boolean value
     for requests:
         ..code::python
@@ -21,7 +26,7 @@ class ReturnValue(dict):
             print(ReturnValue(returnDict))
     """
 
-    def __init__(self, returnValueDict={}, rawResponse=None):
+    def __init__(self, returnValueDict: Mapping[str, Any] = {}, rawResponse: requests.Response | None = None) -> None:
         if rawResponse:
             try:
                 returnValueDict = rawResponse.json()
@@ -46,21 +51,21 @@ class ReturnValue(dict):
             self['BaseResponse']['RawMsg'] = \
                 self['BaseResponse']['RawMsg'] or self['BaseResponse']['ErrMsg']
 
-    def __nonzero__(self):
+    def __nonzero__(self) -> bool:
         return self['BaseResponse'].get('Ret') == 0
 
-    def __bool__(self):
+    def __bool__(self) -> bool:
         return self.__nonzero__()
 
-    def __str__(self):
+    def __str__(self) -> str:
         return '{%s}' % ', '.join(
             ['%s: %s' % (repr(k), repr(v)) for k, v in self.items()])
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<ItchatReturnValue: %s>' % self.__str__()
 
 
-TRANSLATION = {
+TRANSLATION: dict[str, dict[int, str]] = {
     'Chinese': {
         -1000: u'返回值不带BaseResponse',
         -1001: u'无法找到对应的成员',

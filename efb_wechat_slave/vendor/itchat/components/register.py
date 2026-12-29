@@ -1,24 +1,33 @@
-import logging, traceback, sys, threading
+# pyrefly: ignore-errors[method-assign]
+# load_register puts these functions in place of Core's stubs. Their types are still compared.
+from __future__ import annotations
+
+import logging, traceback, threading
 
 import queue
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from ..log import set_logging
 from ..utils import test_connect
 from ..storage import templates
 
+if TYPE_CHECKING:
+    from ..core import Callback, Core, QrCallback, Reply
+
 logger = logging.getLogger('itchat')
 
 
-def load_register(core):
+def load_register(core: type[Core]) -> None:
     core.auto_login = auto_login
     core.configured_reply = configured_reply
     core.msg_register = msg_register
     core.run = run
 
 
-def auto_login(self, hotReload=False, statusStorageDir='itchat.pkl',
-               enableCmdQR=False, picDir=None, qrCallback=None,
-               loginCallback=None, exitCallback=None):
+def auto_login(self: Core, hotReload: bool = False, statusStorageDir: str = 'itchat.pkl',
+               enableCmdQR: bool | int = False, picDir: str | None = None, qrCallback: QrCallback | None = None,
+               loginCallback: Callback | None = None, exitCallback: Callback | None = None) -> None:
     if not test_connect():
         logger.info("You can't get access to internet or wechat domain, so exit.")
         # sys.exit()
@@ -37,7 +46,7 @@ def auto_login(self, hotReload=False, statusStorageDir='itchat.pkl',
                    loginCallback=loginCallback, exitCallback=exitCallback)
 
 
-def configured_reply(self):
+def configured_reply(self: Core) -> None:
     """ determine the type of message and reply if its method is defined
         however, I use a strange way to determine whether a msg is from massive platform
         I haven't found a better solution here
@@ -55,6 +64,8 @@ def configured_reply(self):
             replyFn = self.functionDict['MpChat'].get(msg['Type'])
         elif isinstance(msg['User'], templates.Chatroom):
             replyFn = self.functionDict['GroupChat'].get(msg['Type'])
+        else:
+            replyFn = None
         if replyFn is None:
             r = None
         else:
@@ -66,13 +77,14 @@ def configured_reply(self):
                 logger.warning(traceback.format_exc())
 
 
-def msg_register(self, msgType, isFriendChat=False, isGroupChat=False, isMpChat=False):
+def msg_register(self: Core, msgType: str | list[str] | tuple[str, ...], isFriendChat: bool = False,
+                 isGroupChat: bool = False, isMpChat: bool = False) -> Callable[[Reply], Reply]:
     """ a decorator constructor
         return a specific decorator based on information given """
     if not (isinstance(msgType, list) or isinstance(msgType, tuple)):
         msgType = [msgType]
 
-    def _msg_register(fn):
+    def _msg_register(fn: Reply) -> Reply:
         for _msgType in msgType:
             if isFriendChat:
                 self.functionDict['FriendChat'][_msgType] = fn
@@ -87,12 +99,12 @@ def msg_register(self, msgType, isFriendChat=False, isGroupChat=False, isMpChat=
     return _msg_register
 
 
-def run(self, debug=False, blockThread=True):
+def run(self: Core, debug: bool = False, blockThread: bool = True) -> None:
     logger.info('Start auto replying.')
     if debug:
         set_logging(loggingLevel=logging.DEBUG)
 
-    def reply_fn():
+    def reply_fn() -> None:
         try:
             while self.alive:
                 self.configured_reply()
@@ -107,5 +119,5 @@ def run(self, debug=False, blockThread=True):
         reply_fn()
     else:
         replyThread = threading.Thread(target=reply_fn, name="itchat message listener thread (reply_fn)")
-        replyThread.setDaemon(True)
+        replyThread.daemon = True
         replyThread.start()

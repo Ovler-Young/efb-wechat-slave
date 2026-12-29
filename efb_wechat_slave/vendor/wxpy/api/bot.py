@@ -1,14 +1,16 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
-import atexit
 import functools
 import logging
 import os.path
 import tempfile
 import time
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import suppress
 from pprint import pformat
 from threading import Thread
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import queue
 
@@ -17,11 +19,18 @@ from ... import itchat
 from ..api.chats import Chat, Chats, Friend, Group, MP, User
 from ..api.consts import SYSTEM
 from ..api.messages import Message, MessageConfig, Registered
-from ..compatible import PY2
-from ..compatible.utils import force_encoded_string_output
 from ..utils import PuidMap
 from ..utils import enhance_webwx_request, ensure_list, get_user_name, handle_response, \
     start_new_thread, wrap_user_name
+
+if TYPE_CHECKING:
+    from ...itchat.core import Callback, QrCallback, Rooms
+    from ...itchat.returnvalues import ReturnValue
+    from ...itchat.storage.templates import ContactList, MassivePlatform, User as ItchatUser
+    from ..api.messages.message_config import ChatFilter
+    from ..utils.misc import UserLike
+
+_F = TypeVar('_F', bound=Callable[..., object])
 
 logger = logging.getLogger(__name__)
 itchat.set_logging(showOnCmd=False, loggingLevel=logging.NOTSET)
@@ -43,11 +52,9 @@ class Bot(object):
 
     """
 
-    def __init__(
-            self, cache_path=None, console_qr=False, qr_path=None,
-            qr_callback=None, login_callback=None, logout_callback=None,
-            start_immediately=True
-    ):
+    def __init__(self, cache_path: str | bool | None = None, console_qr: bool | int = False, qr_path: str | None = None,
+                 qr_callback: QrCallback | None = None, login_callback: Callback | None = None,
+                 logout_callback: Callback | None = None, start_immediately: bool = True) -> None:
         """
         :param cache_path:
             * 设置当前会话的缓存路径，并开启缓存功能；为 `None` (默认) 则不开启缓存功能。
@@ -71,19 +78,19 @@ class Bot(object):
         if cache_path is True:
             cache_path = 'wxpy.pkl'
 
-        self.cache_path = cache_path
+        self.cache_path = cast('str | None', cache_path)
 
         if console_qr is True:
             console_qr = 2
 
         try:
             self.core.auto_login(
-                hotReload=bool(cache_path), statusStorageDir=cache_path,
+                hotReload=bool(cache_path), statusStorageDir=cast(str, cache_path),
                 enableCmdQR=console_qr, picDir=qr_path, qrCallback=qr_callback,
                 loginCallback=login_callback, exitCallback=logout_callback
             )
         except FileNotFoundError as e:
-            if 'xdg-open' in e.strerror:
+            if 'xdg-open' in cast(str, e.strerror):
                 raise Exception('use `console_qr` arg while under pure console environment')
             raise
 
@@ -97,32 +104,27 @@ class Bot(object):
 
         self.registered = Registered(self)
 
-        self.puid_map = None
+        self.puid_map: PuidMap | None = None
         self.auto_mark_as_read = False
 
         self.is_listening = False
-        self.listening_thread = None
+        self.listening_thread: Thread | None = None
 
-        if PY2:
-            from ..compatible.utils import TemporaryDirectory
-            self.temp_dir = TemporaryDirectory(prefix='wxpy_')
-        else:
-            self.temp_dir = tempfile.TemporaryDirectory(prefix='wxpy_')
+        self.temp_dir = tempfile.TemporaryDirectory(prefix='wxpy_')
 
         if start_immediately:
             self.start()
 
         # atexit.register(self.cleanup)
 
-    @force_encoded_string_output
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.self.name)
 
-    def __unicode__(self):
+    def __unicode__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.self.name)
 
     @handle_response()
-    def logout(self):
+    def logout(self) -> ReturnValue:
         """
         登出当前账号
         """
@@ -132,7 +134,7 @@ class Bot(object):
         return self.core.logout()
 
     @property
-    def alive(self):
+    def alive(self) -> bool:
         """
         若为登陆状态，则为 True，否则为 False
         """
@@ -140,16 +142,16 @@ class Bot(object):
         return self.core.alive
 
     @alive.setter
-    def alive(self, value):
+    def alive(self, value: bool) -> None:
         self.core.alive = value
 
-    def dump_login_status(self, cache_path=None):
+    def dump_login_status(self, cache_path: str | None = None) -> None:
         logger.debug('{}: dumping login status'.format(self))
         return self.core.dump_login_status(cache_path or self.cache_path)
 
     # chats
 
-    def enable_puid(self, path='wxpy_puid.pkl', puid_logs=None):
+    def enable_puid(self, path: str | os.PathLike[str] = 'wxpy_puid.pkl', puid_logs: str | None = None) -> PuidMap:
         """
         **可选操作:** 启用聊天对象的 :any:`puid <Chat.puid>` 属性::
 
@@ -184,13 +186,13 @@ class Bot(object):
         self.puid_map = puid_map
         return self.puid_map
 
-    def _stored_contacts(self):
+    def _stored_contacts(self) -> list[Friend | Group | MP]:
         """
         Friends, official accounts and groups as they are stored locally after
         login. Nothing is requested from the server, so groups are neither
         updated nor checked for membership.
         """
-        chats = []
+        chats: list[Friend | Group | MP] = []
         for attr, chat_class in ('memberList', Friend), ('mpList', MP), ('chatroomList', Group):
             for raw in list(self._retrieve_itchat_storage(attr)):
                 # The name of a group stored without a name and without members
@@ -200,7 +202,7 @@ class Bot(object):
                 chats.append(chat_class(raw, self))
         return chats
 
-    def except_self(self, chats_or_dicts):
+    def except_self(self, chats_or_dicts: Iterable[UserLike]) -> list[UserLike]:
         """
         从聊天对象合集或用户字典列表中排除自身
 
@@ -212,7 +214,7 @@ class Bot(object):
 
     # Todo: itchat 中更新本地聊天对象时，缺少线程锁，导致 AttributeError: 'NoneType' object has no attribute 'get'
 
-    def chats(self, update=False):
+    def chats(self, update: bool = False) -> Chats[Friend | Group | MP]:
         """
         获取所有聊天对象
 
@@ -222,12 +224,12 @@ class Bot(object):
         """
         return Chats(self.friends(update) + self.groups(update) + self.mps(update), self)
 
-    def _retrieve_itchat_storage(self, attr):
+    def _retrieve_itchat_storage(self, attr: str) -> ContactList[Any]:
         with self.core.storageClass.updateLock:
             return getattr(self.core.storageClass, attr)
 
     @handle_response(Friend)
-    def friends(self, update=False):
+    def friends(self, update: bool = False) -> ContactList[ItchatUser]:
         """
         获取所有好友
 
@@ -243,7 +245,7 @@ class Bot(object):
             return self._retrieve_itchat_storage('memberList')
 
     @handle_response(Group)
-    def groups(self, update=False, contact_only=False):
+    def groups(self, update: bool = False, contact_only: bool = False) -> Rooms:
         """
         获取所有群聊对象
 
@@ -266,7 +268,7 @@ class Bot(object):
             return self._retrieve_itchat_storage('chatroomList')
 
     @handle_response(MP)
-    def mps(self, update=False):
+    def mps(self, update: bool = False) -> ContactList[MassivePlatform]:
         """
         获取所有公众号
 
@@ -282,7 +284,7 @@ class Bot(object):
             return self._retrieve_itchat_storage('mpList')
 
     @handle_response(User)
-    def user_details(self, user_or_users, chunk_size=50):
+    def user_details(self, user_or_users: UserLike | Sequence[UserLike], chunk_size: int = 50) -> object:
         """
         获取单个或批量获取多个用户的详细信息(地区、性别、签名等)，但不可用于群聊成员
 
@@ -291,13 +293,13 @@ class Bot(object):
         :return: 单个或多个用户用户的详细信息
         """
 
-        def chunks():
+        def chunks() -> Iterator[Sequence[UserLike]]:
             total = ensure_list(user_or_users)
             for i in range(0, len(total), chunk_size):
                 yield total[i:i + chunk_size]
 
         @handle_response()
-        def process_one_chunk(_chunk):
+        def process_one_chunk(_chunk: UserLike | Sequence[UserLike]) -> ItchatUser | list[ItchatUser | None] | None:
             return self.core.update_friend(userName=get_user_name(_chunk))
 
         if isinstance(user_or_users, (list, tuple)):
@@ -312,7 +314,7 @@ class Bot(object):
         else:
             return process_one_chunk(user_or_users)
 
-    def search(self, keywords=None, **attributes):
+    def search(self, keywords: str | Iterable[str] | None = None, **attributes: object) -> Chats[Friend | Group | MP]:
         """
         在所有类型的聊天对象中进行搜索
 
@@ -332,7 +334,7 @@ class Bot(object):
     # add / create
 
     @handle_response()
-    def add_friend(self, user, verify_content=''):
+    def add_friend(self, user: UserLike, verify_content: str = '') -> ReturnValue:
         """
         添加用户为好友
 
@@ -351,7 +353,7 @@ class Bot(object):
         )
 
     @handle_response()
-    def add_mp(self, user):
+    def add_mp(self, user: UserLike) -> ReturnValue:
 
         """
         添加/关注 公众号
@@ -368,7 +370,7 @@ class Bot(object):
             autoUpdate=True
         )
 
-    def accept_friend(self, user, verify_content=''):
+    def accept_friend(self, user: UserLike, verify_content: str = '') -> Friend | None:
         """
         接受用户为好友
 
@@ -381,7 +383,7 @@ class Bot(object):
         logger.info('{}: accepting {} (verify_content: {})'.format(self, user, verify_content))
 
         @handle_response()
-        def do():
+        def do() -> ReturnValue:
             return self.core.add_friend(
                 userName=get_user_name(user),
                 status=3,
@@ -395,7 +397,7 @@ class Bot(object):
             if friend == user:
                 return friend
 
-    def create_group(self, users, topic=None):
+    def create_group(self, users: UserLike | Sequence[UserLike], topic: str | None = None) -> Group:
         """
         创建一个新的群聊
 
@@ -409,7 +411,7 @@ class Bot(object):
             self, topic, pformat(users)))
 
         @handle_response()
-        def request():
+        def request() -> ReturnValue:
             return self.core.create_chatroom(
                 memberList=dict_list,
                 topic=topic or ''
@@ -427,7 +429,7 @@ class Bot(object):
 
     # upload
 
-    def upload_file(self, path):
+    def upload_file(self, path: str) -> str | None:
         """
         | 上传文件，并获取 media_id
         | 可用于重复发送图片、表情、视频，和文件
@@ -440,7 +442,7 @@ class Bot(object):
         logger.info('{}: uploading file: {}'.format(self, path))
 
         @handle_response()
-        def do():
+        def do() -> ReturnValue:
             upload = functools.partial(self.core.upload_file, fileDir=path)
             ext = os.path.splitext(path)[1].lower()
 
@@ -455,7 +457,7 @@ class Bot(object):
 
     # messages / register
 
-    def _process_message(self, msg):
+    def _process_message(self, msg: Message) -> None:
         """
         处理接收到的消息
         """
@@ -470,7 +472,7 @@ class Bot(object):
 
         if config:
 
-            def process():
+            def process() -> None:
                 # noinspection PyBroadException
                 try:
                     ret = config.func(msg)
@@ -491,10 +493,9 @@ class Bot(object):
             else:
                 process()
 
-    def register(
-            self, chats=None, msg_types=None,
-            except_self=True, run_async=True, enabled=True
-    ):
+    def register(self, chats: ChatFilter | Sequence[ChatFilter] | None = None,
+                 msg_types: str | Sequence[str] | None = None, except_self: bool = True, run_async: bool = True,
+                 enabled: bool = True) -> Callable[[_F], _F]:
         """
         装饰器：用于注册消息配置
 
@@ -505,7 +506,7 @@ class Bot(object):
         :param enabled: 当前配置的默认开启状态，可事后动态开启或关闭
         """
 
-        def do_register(func):
+        def do_register(func: _F) -> _F:
             self.registered.append(MessageConfig(
                 bot=self, func=func, chats=chats, msg_types=msg_types,
                 except_self=except_self, run_async=run_async, enabled=enabled
@@ -515,7 +516,7 @@ class Bot(object):
 
         return do_register
 
-    def _listen(self):
+    def _listen(self) -> None:
         # Todo: 在短时间内收到多条消息时，会偶尔漏收消息(Web 微信没有问题)
         try:
             logger.info('{}: started'.format(self))
@@ -537,7 +538,7 @@ class Bot(object):
             self.is_listening = False
             logger.info('{}: stopped'.format(self))
 
-    def start(self):
+    def start(self) -> None:
         """
         开始消息监听和处理 (登陆后会自动开始)
         """
@@ -549,18 +550,18 @@ class Bot(object):
         else:
             self.listening_thread = start_new_thread(self._listen)
 
-    def stop(self):
+    def stop(self) -> None:
         """
         停止消息监听和处理 (登出后会自动停止)
         """
 
         if self.is_listening:
             self.is_listening = False
-            self.listening_thread.join()
+            cast(Thread, self.listening_thread).join()
         else:
             logger.warning('{} is not running.'.format(self))
 
-    def join(self):
+    def join(self) -> None:
         """
         堵塞进程，直到结束消息监听 (例如，机器人被登出时)
         """
@@ -570,7 +571,7 @@ class Bot(object):
                 logger.info('{}: joined'.format(self))
                 self.listening_thread.join()
 
-    def cleanup(self):
+    def cleanup(self) -> None:
         logger.info('{}: cleanup started'.format(self))
 
         # Save hot reload status first: once polling stops, the polling

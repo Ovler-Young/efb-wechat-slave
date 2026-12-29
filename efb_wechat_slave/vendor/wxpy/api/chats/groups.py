@@ -1,17 +1,21 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import logging
-from typing import List
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING, List, cast
 
 from ...exceptions import ResponseError
 from ...utils import ensure_list, match_attributes, match_name
 from .user import User
 
+if TYPE_CHECKING:
+    from .group import Group
+
 logger = logging.getLogger(__name__)
 
 
-class Groups(list):
+class Groups(list['Group']):
     """
     群聊的合集，可用于按条件搜索
     """
@@ -24,13 +28,13 @@ class Groups(list):
     shadow_group_user_names: List[str] = []
     valid_group_user_names: List[str] = []
 
-    def __init__(self, group_list=None):
+    def __init__(self, group_list: Iterable[Group] | None = None) -> None:
         if group_list:
             # Web 微信服务端似乎有个 BUG，会返回不存在的群
             # 具体表现为: 名称为先前退出的群，但成员列表却完全陌生
             # 因此加一个保护逻辑: 只返回"包含自己的群"
 
-            groups_to_init = list()
+            groups_to_init: list[Group] = list()
 
             for group in group_list:
                 if group.user_name in Groups.shadow_group_user_names:
@@ -51,7 +55,8 @@ class Groups(list):
 
             super(Groups, self).__init__(groups_to_init)
 
-    def search(self, keywords=None, users=None, **attributes) -> 'Groups':
+    def search(self, keywords: str | Iterable[str] | None = None, users: User | Sequence[User] | None = None,
+               **attributes: object) -> Groups:
         """
         在群聊合集中，根据给定的条件进行搜索
 
@@ -62,17 +67,17 @@ class Groups(list):
         :rtype: :class:`wxpy.Groups`
         """
 
-        users = ensure_list(users)
-        if users:
-            for user in users:
+        wanted = cast('Sequence[User] | None', ensure_list(users))
+        if wanted:
+            for user in wanted:
                 if not isinstance(user, User):
                     raise TypeError('expected `User`, got {} (type: {})'.format(user, type(user)))
 
-        def match(group):
+        def match(group: Group) -> bool | None:
             if not match_name(group, keywords):
                 return
-            if users:
-                for _user in users:
+            if wanted:
+                for _user in wanted:
                     if _user not in group:
                         return
             if not match_attributes(group, **attributes):

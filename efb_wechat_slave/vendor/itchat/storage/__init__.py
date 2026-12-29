@@ -1,14 +1,24 @@
-import os, time, copy
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
 from threading import Lock
+from typing import TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar, overload
 
 from .messagequeue import Queue
 from .templates import (
     ContactList, AbstractUserDict, User,
     MassivePlatform, Chatroom, ChatroomMember)
 
+if TYPE_CHECKING:
+    from ..core import Core
 
-def contact_change(fn):
-    def _contact_change(core, *args, **kwargs):
+P = ParamSpec('P')
+R = TypeVar('R')
+
+
+def contact_change(fn: Callable[Concatenate[Core, P], R]) -> Callable[Concatenate[Core, P], R]:
+    def _contact_change(core: Core, *args: P.args, **kwargs: P.kwargs) -> R:
         with core.storageClass.updateLock:
             return fn(core, *args, **kwargs)
 
@@ -16,15 +26,15 @@ def contact_change(fn):
 
 
 class Storage(object):
-    def __init__(self, core):
-        self.userName = None
-        self.nickName = None
+    def __init__(self, core: Core) -> None:
+        self.userName: str | None = None
+        self.nickName: str | None = None
         self.updateLock = Lock()
-        self.memberList = ContactList()
-        self.mpList = ContactList()
-        self.chatroomList = ContactList()
+        self.memberList: ContactList[User] = ContactList()
+        self.mpList: ContactList[MassivePlatform] = ContactList()
+        self.chatroomList: ContactList[Chatroom] = ContactList()
         self.msgList = Queue(-1)
-        self.lastInputUserName = None
+        self.lastInputUserName: str | None = None
         self.memberList.set_default_value(contactClass=User)
         self.memberList.core = core
         self.mpList.set_default_value(contactClass=MassivePlatform)
@@ -32,7 +42,7 @@ class Storage(object):
         self.chatroomList.set_default_value(contactClass=Chatroom)
         self.chatroomList.core = core
 
-    def dumps(self):
+    def dumps(self) -> dict[str, Any]:
         return {
             'userName': self.userName,
             'nickName': self.nickName,
@@ -41,7 +51,7 @@ class Storage(object):
             'chatroomList': self.chatroomList,
             'lastInputUserName': self.lastInputUserName, }
 
-    def loads(self, j):
+    def loads(self, j: dict[str, Any]) -> None:
         self.userName = j.get('userName', None)
         self.nickName = j.get('nickName', None)
         del self.memberList[:]
@@ -65,8 +75,16 @@ class Storage(object):
                 chatroom['Self'].chatroom = chatroom
         self.lastInputUserName = j.get('lastInputUserName', None)
 
-    def search_friends(self, name=None, userName=None, remarkName=None, nickName=None,
-                       wechatAccount=None):
+    @overload
+    def search_friends(self, *, userName: str | None) -> User | None: ...
+
+    @overload
+    def search_friends(self, name: str | None = None, userName: str | None = None, remarkName: str | None = None,
+                       nickName: str | None = None,
+                       wechatAccount: str | None = None) -> User | list[User] | None: ...
+
+    def search_friends(self, name: str | None = None, userName: str | None = None, remarkName: str | None = None,
+                       nickName: str | None = None, wechatAccount: str | None = None) -> User | list[User] | None:
         with self.updateLock:
             if (name or userName or remarkName or nickName or wechatAccount) is None:
                 return copy.deepcopy(self.memberList[0])  # my own account
@@ -75,7 +93,7 @@ class Storage(object):
                     if m['UserName'] == userName:
                         return copy.deepcopy(m)
             else:
-                matchDict = {
+                matchDict: dict[str, str | None] = {
                     'RemarkName': remarkName,
                     'NickName': nickName,
                     'Alias': wechatAccount, }
@@ -98,7 +116,15 @@ class Storage(object):
                 else:
                     return copy.deepcopy(contact)
 
-    def search_chatrooms(self, name=None, userName=None):
+    @overload
+    def search_chatrooms(self, *, userName: str | None) -> Chatroom | None: ...
+
+    @overload
+    def search_chatrooms(self, name: str | None = None,
+                         userName: str | None = None) -> Chatroom | list[Chatroom] | None: ...
+
+    def search_chatrooms(self, name: str | None = None,
+                         userName: str | None = None) -> Chatroom | list[Chatroom] | None:
         with self.updateLock:
             if userName is not None:
                 for m in self.chatroomList:
@@ -111,7 +137,15 @@ class Storage(object):
                         matchList.append(copy.deepcopy(m))
                 return matchList
 
-    def search_mps(self, name=None, userName=None):
+    @overload
+    def search_mps(self, *, userName: str | None) -> MassivePlatform | None: ...
+
+    @overload
+    def search_mps(self, name: str | None = None,
+                   userName: str | None = None) -> MassivePlatform | list[MassivePlatform] | None: ...
+
+    def search_mps(self, name: str | None = None,
+                   userName: str | None = None) -> MassivePlatform | list[MassivePlatform] | None:
         with self.updateLock:
             if userName is not None:
                 for m in self.mpList:

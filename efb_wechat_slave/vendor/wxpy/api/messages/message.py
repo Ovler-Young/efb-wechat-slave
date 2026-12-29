@@ -1,32 +1,30 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
+import html
 import logging
 import os
 import tempfile
 import weakref
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from datetime import datetime
-from typing import Union, Optional
+from typing import TYPE_CHECKING, Any, Optional, TypeVar, cast
 from xml.etree import ElementTree as ETree
 
-try:
-    import html
-except ImportError:
-    # Python 2.6-2.7
-    # noinspection PyUnresolvedReferences,PyUnresolvedReferences,PyCompatibility
-    from HTMLParser import HTMLParser
-
-    html = HTMLParser()
-
 from ...api.chats import Chat, Group, Member, User
-from ...compatible.utils import force_encoded_string_output
 from ...utils import wrap_user_name, repr_message
 from .article import Article
 from ..consts import ATTACHMENT, CARD, FRIENDS, MAP, PICTURE, RECORDING, SHARING, TEXT, VIDEO, NOTE, STICKER
-from ...compatible import *
+
+if TYPE_CHECKING:
+    from ....itchat.returnvalues import ReturnValue
+    from ..bot import Bot
+    from .sent_message import SentMessage
 
 logger = logging.getLogger(__name__)
+
+_C = TypeVar('_C', bound=Chat)
 
 
 class Message(object):
@@ -40,9 +38,17 @@ class Message(object):
     | 此类消息请参见 :class:`SentMessage`
     """
 
-    def __init__(self, raw, bot):
+    # The methods chat.send* of the chat
+    reply: Callable[..., SentMessage]
+    reply_image: Callable[..., SentMessage]
+    reply_file: Callable[..., SentMessage]
+    reply_video: Callable[..., SentMessage]
+    reply_msg: Callable[..., SentMessage]
+    reply_raw_msg: Callable[..., SentMessage]
+
+    def __init__(self, raw: dict[str, Any], bot: Bot) -> None:
         self.raw = raw
-        self.bot = weakref.proxy(bot)
+        self.bot: Bot = weakref.proxy(bot)
 
         self._receive_time = datetime.now()
 
@@ -50,20 +56,19 @@ class Message(object):
         for method in '', '_image', '_file', '_video', '_msg', '_raw_msg':
             setattr(self, 'reply' + method, getattr(self.chat, 'send' + method))
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((Message, self.id))
 
-    @force_encoded_string_output
-    def __repr__(self):
+    def __repr__(self) -> str:
         return repr_message(self)
 
-    def __unicode__(self):
+    def __unicode__(self) -> str:
         return repr_message(self)
 
     # basic
 
     @property
-    def type(self):
+    def type(self) -> str:
         """
         消息的类型，目前可为以下值::
 
@@ -92,10 +97,10 @@ class Message(object):
 
         :rtype: str
         """
-        return self.raw.get('Type')
+        return cast(str, self.raw.get('Type'))
 
     @property
-    def id(self):
+    def id(self) -> int | None:
         """
         消息的唯一 ID (通常为大于 0 的 64 位整型)
         """
@@ -103,7 +108,7 @@ class Message(object):
 
     # content
     @property
-    def text(self):
+    def text(self) -> str | None:
         """
         消息的文本内容
         """
@@ -124,7 +129,7 @@ class Message(object):
         if isinstance(ret, str):
             return ret
 
-    def get_file(self, save_path=None):
+    def get_file(self, save_path: str | None = None) -> ReturnValue | bytes:
         """
         下载图片、视频、语音、附件消息中的文件内容。
 
@@ -141,28 +146,27 @@ class Message(object):
             raise ValueError('download method not found, or invalid message type')
 
     @property
-    def file_name(self):
+    def file_name(self) -> str | None:
         """
         消息中文件的文件名
         """
-        try:
+        if self.type == ATTACHMENT:
             # Use filename in XML if possible to avoid improper escape of file name in JSON data
-            xml_title = ETree.fromstring(self.raw['Content']).find('./appmsg/title')
-            if xml_title and xml_title.text:
-                return xml_title.text
-        except (TypeError, KeyError, ValueError, ETree.ParseError):
-            pass
+            with suppress(TypeError, KeyError, ValueError, ETree.ParseError):
+                title = ETree.fromstring(self.raw['Content']).findtext('./appmsg/title')
+                if title:
+                    return title
         return self.raw.get('FileName')
 
     @property
-    def file_size(self):
+    def file_size(self) -> str | int | None:
         """
         消息中文件的体积大小
         """
         return self.raw.get('FileSize')
 
     @property
-    def media_id(self):
+    def media_id(self) -> str | None:
         """
         文件类消息中的文件资源 ID (但图片视频语音等其他消息中为空)
         """
@@ -171,7 +175,7 @@ class Message(object):
     # group
 
     @property
-    def is_at(self):
+    def is_at(self) -> bool | None:
         """
         当消息来自群聊，且被 @ 时，为 True
         """
@@ -180,35 +184,35 @@ class Message(object):
     # misc
 
     @property
-    def img_height(self):
+    def img_height(self) -> int | None:
         """
         图片高度
         """
         return self.raw.get('ImgHeight')
 
     @property
-    def img_width(self):
+    def img_width(self) -> int | None:
         """
         图片宽度
         """
         return self.raw.get('ImgWidth')
 
     @property
-    def play_length(self):
+    def play_length(self) -> int | None:
         """
         视频长度
         """
         return self.raw.get('PlayLength')
 
     @property
-    def voice_length(self):
+    def voice_length(self) -> int | None:
         """
         语音长度
         """
         return self.raw.get('VoiceLength')
 
     @property
-    def url(self):
+    def url(self) -> str | None:
         """
         分享类消息中的网页 URL
         """
@@ -219,7 +223,7 @@ class Message(object):
         return _url
 
     @property
-    def articles(self):
+    def articles(self) -> list[Article] | None:
         """
         公众号推送中的文章列表 (首篇的 标题/地址 与消息中的 text/url 相同)
 
@@ -237,10 +241,10 @@ class Message(object):
             # noinspection SpellCheckingInspection
             items = tree.findall('.//mmreader/category/item')
 
-            article_list = list()
+            article_list: list[Article] = list()
 
             for item in items:
-                def find_text(tag):
+                def find_text(tag: str) -> str | None:
                     found = item.find(tag)
                     if found is not None:
                         return found.text
@@ -255,36 +259,36 @@ class Message(object):
             return article_list
 
     @property
-    def card(self):
+    def card(self) -> User | None:
         """
         * 好友请求中的请求用户
         * 名片消息中的推荐用户
         """
         if self.type in (CARD, FRIENDS):
-            return User(self.raw.get('RecommendInfo'), self.bot)
+            return User(cast('dict[str, Any]', self.raw.get('RecommendInfo')), self.bot)
 
     # time
 
     @property
-    def create_time(self):
+    def create_time(self) -> datetime | None:
         """
         服务端发送时间
         """
         # noinspection PyBroadException
         try:
-            return datetime.fromtimestamp(self.raw.get('CreateTime'))
+            return datetime.fromtimestamp(cast(float, self.raw.get('CreateTime')))
         except:
             pass
 
     @property
-    def receive_time(self):
+    def receive_time(self) -> datetime:
         """
         本地接收时间
         """
         return self._receive_time
 
     @property
-    def latency(self):
+    def latency(self) -> float | None:
         """
         消息的延迟秒数 (发送时间和接收时间的差值)
         """
@@ -293,12 +297,15 @@ class Message(object):
             return (self.receive_time - create_time).total_seconds()
 
     @property
-    def location(self):
+    def location(self) -> dict[str, Any] | None:
         """
         位置消息中的地理位置信息
         """
         try:
-            ret = ETree.fromstring(self.raw['OriContent']).find('location').attrib
+            element = ETree.fromstring(self.raw['OriContent']).find('location')
+            if element is None:
+                return None
+            ret = cast('dict[str, Any]', element.attrib)
             try:
                 ret['x'] = float(ret['x'])
                 ret['y'] = float(ret['y'])
@@ -311,19 +318,18 @@ class Message(object):
             pass
 
     @property
-    def recalled_message_id(self):
+    def recalled_message_id(self) -> int | None:
         """被撤回消息的消息 ID"""
         if self.type == NOTE and 'revokemsg' in self.raw['Content']:
             try:
-                element = ETree.fromstring(self.raw['Content']).find('.//msgid')
-                return int(element.text)
+                return int(ETree.fromstring(self.raw['Content']).findtext('.//msgid', ''))
             except (TypeError, KeyError, ValueError, ETree.ParseError):
                 pass
 
     # chats
 
     @property
-    def chat(self):
+    def chat(self) -> Chat:
         """
         消息所在的聊天会话，即:
 
@@ -339,17 +345,17 @@ class Message(object):
             return self.sender
 
     @property
-    def sender(self) -> Union[User, Group]:
+    def sender(self) -> Chat:
         """
         消息的发送者
 
         :rtype: :class:`wxpy.User`, :class:`wxpy.Group`
         """
 
-        return self._get_chat_by_user_name(self.raw.get('FromUserName'))
+        return self._get_chat_by_user_name(cast(str, self.raw.get('FromUserName')))
 
     @property
-    def author(self) -> Union[User, Group, Member]:
+    def author(self) -> Chat:
         """
         消息的实际发送者（群成员或私聊）
 
@@ -358,14 +364,14 @@ class Message(object):
         return self.member or self.sender
 
     @property
-    def receiver(self) -> Union[User, Group]:
+    def receiver(self) -> Chat:
         """
         消息的接收者
 
         :rtype: :class:`wxpy.User`, :class:`wxpy.Group`
         """
 
-        return self._get_chat_by_user_name(self.raw.get('ToUserName'))
+        return self._get_chat_by_user_name(cast(str, self.raw.get('ToUserName')))
 
     @property
     def member(self) -> Optional[Member]:
@@ -398,12 +404,10 @@ class Message(object):
         Name of the WeChat app the message is sent with, if available
         """
         with suppress(TypeError, KeyError, ValueError, ETree.ParseError):
-            ret = ETree.fromstring(self.raw['Content']).find('./appinfo/appname')
-            if ret:
-                return ret.text
+            return ETree.fromstring(self.raw['Content']).findtext('./appinfo/appname') or None
         return None
 
-    def _get_chat_by_user_name(self, user_name):
+    def _get_chat_by_user_name(self, user_name: str) -> Chat:
         """
         通过 user_name 找到对应的聊天对象
 
@@ -411,12 +415,12 @@ class Message(object):
         :return: 找到的对应聊天对象
         """
 
-        def match_in_chats(_chats):
+        def match_in_chats(_chats: Iterable[_C]) -> _C | None:
             for c in _chats:
                 if c.user_name == user_name:
                     return c
 
-        _chat = None
+        _chat: Chat | None = None
 
         if user_name.startswith('@@') or user_name.endswith('@chatroom'):
             _chat = match_in_chats(self.bot.groups())
@@ -430,7 +434,8 @@ class Message(object):
 
         return _chat
 
-    def forward(self, chat, prefix=None, suffix=None, raise_for_unsupported=False):
+    def forward(self, chat: Chat, prefix: str | None = None, suffix: str | None = None,
+                raise_for_unsupported: bool = False) -> SentMessage | None:
         """
         将本消息转发给其他聊天对象
 
@@ -489,7 +494,7 @@ class Message(object):
 
         logger.info('{}: forwarding to {}: {}'.format(self.bot, chat, self))
 
-        def wrapped_send(send_type, *args, **kwargs):
+        def wrapped_send(send_type: str, *args: Any, **kwargs: Any) -> SentMessage:
             if send_type == 'msg':
                 if args:
                     text = args[0]
@@ -498,9 +503,9 @@ class Message(object):
                 else:
                     text = self.text
                 ret = chat.send_msg('{}{}{}'.format(
-                    str(prefix) + '\n' if prefix else '',
+                    prefix + '\n' if prefix else '',
                     text,
-                    '\n' + str(suffix) if suffix else '',
+                    '\n' + suffix if suffix else '',
                 ))
             else:
                 if prefix:
@@ -511,7 +516,7 @@ class Message(object):
 
             return ret
 
-        def download_and_send():
+        def download_and_send() -> SentMessage:
             fd, path = tempfile.mkstemp(
                 suffix='_{}'.format(self.file_name),
                 dir=self.bot.temp_dir.name
@@ -528,7 +533,7 @@ class Message(object):
             finally:
                 os.close(fd)
 
-        def raise_properly(text):
+        def raise_properly(text: str) -> None:
             logger.warning(text)
             if raise_for_unsupported:
                 raise NotImplementedError(text)
@@ -540,8 +545,9 @@ class Message(object):
             return wrapped_send('msg', '{}\n{}'.format(self.text, self.url))
 
         elif self.type == MAP:
+            location = cast('dict[str, Any]', self.location)
             return wrapped_send('msg', '{}: {}\n{}'.format(
-                self.location['poiname'], self.location['label'], self.url
+                location['poiname'], location['label'], self.url
             ))
 
         elif self.type == ATTACHMENT:
@@ -558,7 +564,7 @@ class Message(object):
                 file_name=self.file_name,
                 file_size=self.file_size,
                 media_id=self.media_id,
-                file_ext=os.path.splitext(self.file_name)[1].replace('.', '')
+                file_ext=os.path.splitext(cast(str, self.file_name))[1].replace('.', '')
             )
 
             return wrapped_send(
@@ -569,7 +575,7 @@ class Message(object):
             )
 
         elif self.type == CARD:
-            if self.card.raw.get('AttrStatus') and self.sender != self.bot.self:
+            if cast(User, self.card).raw.get('AttrStatus') and self.sender != self.bot.self:
                 # 为个人名片，且不为自己所发出
                 raise_properly('Personal cards sent from others are unsupported:\n{}'.format(self))
             else:

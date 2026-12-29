@@ -4,18 +4,18 @@ import logging
 class LogSystem(object):
     showOnCmd = True
     loggingLevel = logging.INFO
-    loggingFile = None
+    loggingFile: str | None = None
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.logger = logging.getLogger('itchat')
         self.logger.addHandler(logging.NullHandler())
         self.logger.setLevel(self.loggingLevel)
         self.cmdHandler = logging.StreamHandler()
-        self.fileHandler = None
+        self.fileHandler: logging.FileHandler | None = None
         self.logger.addHandler(self.cmdHandler)
 
-    def set_logging(self, showOnCmd=True, loggingFile=None,
-                    loggingLevel=logging.INFO):
+    def set_logging(self, showOnCmd: bool = True, loggingFile: str | None = None,
+                    loggingLevel: int = logging.INFO) -> None:
         if showOnCmd != self.showOnCmd:
             if showOnCmd:
                 self.logger.addHandler(self.cmdHandler)
@@ -23,7 +23,7 @@ class LogSystem(object):
                 self.logger.removeHandler(self.cmdHandler)
             self.showOnCmd = showOnCmd
         if loggingFile != self.loggingFile:
-            if self.loggingFile is not None:  # clear old fileHandler
+            if self.fileHandler is not None:  # clear old fileHandler
                 self.logger.removeHandler(self.fileHandler)
                 self.fileHandler.close()
             if loggingFile is not None:  # add new fileHandler

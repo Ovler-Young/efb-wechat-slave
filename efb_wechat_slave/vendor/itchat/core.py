@@ -1,11 +1,31 @@
+from __future__ import annotations
+
+import io
+from collections.abc import Callable
+from typing import IO, TYPE_CHECKING, Any, Protocol, TypeVar, Union, overload
+
 import requests
 
 from . import browser, storage
 from .components import load_components
+from .returnvalues import ReturnValue
+from .storage.templates import Chatroom, ContactList, MassivePlatform, Members, User
+
+if TYPE_CHECKING:
+    from .components.messages import PreparedFile
+
+Callback = Callable[[], object]
+Reply = TypeVar('Reply', bound=Callable[..., object])
+# Chatrooms as kept here, or as the server has just listed them.
+Rooms = Union[ContactList[Chatroom], list[dict[str, Any]]]
+
+
+class QrCallback(Protocol):
+    def __call__(self, *, uuid: str, status: str, qrcode: bytes) -> object: ...
 
 
 class Core(object):
-    def __init__(self):
+    def __init__(self) -> None:
         """ init is the only method defined in core.py
             alive is value showing whether core is running
                 - you should call logout method to change it
@@ -22,18 +42,18 @@ class Core(object):
         self.mpList = self.storageClass.mpList
         self.chatroomList = self.storageClass.chatroomList
         self.msgList = self.storageClass.msgList
-        self.loginInfo = {}
+        self.loginInfo: dict[str, Any] = {}
         self.s = requests.Session()
         for scheme in 'https://', 'http://':
             self.s.mount(scheme, browser.BrowserAdapter())
-        self.uuid = None
-        self.functionDict = {'FriendChat': {}, 'GroupChat': {}, 'MpChat': {}}
+        self.uuid: str | None = None
+        self.functionDict: dict[str, dict[str, Callable[..., Any]]] = {'FriendChat': {}, 'GroupChat': {}, 'MpChat': {}}
         self.useHotReload, self.hotReloadDir = False, 'itchat.pkl'
         self.receivingRetryCount = 5
         self.user_agent = browser.USER_AGENT
 
-    def login(self, enableCmdQR=False, picDir=None, qrCallback=None,
-              loginCallback=None, exitCallback=None):
+    def login(self, enableCmdQR: bool | int = False, picDir: str | None = None, qrCallback: QrCallback | None = None,
+              loginCallback: Callback | None = None, exitCallback: Callback | None = None) -> None:
         """ log in like web wechat does
             for log in
                 - a QR code will be downloaded and opened
@@ -61,7 +81,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_QRuuid(self):
+    def get_QRuuid(self) -> str | None:
         """ get uuid for qrcode
             uuid is the symbol of qrcode
                 - for logging in, you need to get a uuid first
@@ -72,7 +92,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_QR(self, uuid=None, enableCmdQR=False, picDir=None, qrCallback=None):
+    def get_QR(self, uuid: str | None = None, enableCmdQR: bool | int = False, picDir: str | None = None,
+               qrCallback: QrCallback | None = None) -> io.BytesIO:
         """ download and show qrcode
             for options
                 - uuid: if uuid is not set, latest uuid you fetched will be used
@@ -83,7 +104,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def check_login(self, uuid=None):
+    def check_login(self, uuid: str | None = None) -> str:
         """ check login status
             for options:
                 - uuid: if uuid is not set, latest uuid you fetched will be used
@@ -102,7 +123,21 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def web_init(self):
+    def sync_check(self) -> str | None:
+        """ ask whether there is anything new
+            for return values:
+                - a string other than '0' if there is, None if logged out
+            it is defined in components/login.py
+        """
+        raise NotImplementedError()
+
+    def verify_login(self) -> None:
+        """ raise an exception unless the server accepts the login
+            it is defined in components/login.py
+        """
+        raise NotImplementedError()
+
+    def web_init(self) -> dict[str, Any]:
         """ get info necessary for initializing
             for processing:
                 - own account info is set
@@ -113,7 +148,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def show_mobile_login(self):
+    def show_mobile_login(self) -> ReturnValue:
         """ show web wechat login sign
             the sign is on the top of mobile phone wechat
             sign will be added after sometime even without calling this function
@@ -121,7 +156,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def start_receiving(self, exitCallback=None, getReceivingFnOnly=False):
+    def start_receiving(self, exitCallback: Callback | None = None,
+                        getReceivingFnOnly: bool = False) -> Callable[[], None] | None:
         """ open a thread for heart loop and receiving messages
             for options:
                 - exitCallback: callback after logged out
@@ -134,7 +170,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_msg(self):
+    def get_msg(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | tuple[None, None]:
         """ fetch messages
             for fetching
                 - method blocks for sometime until
@@ -145,7 +181,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def logout(self):
+    def logout(self) -> ReturnValue:
         """ logout
             if core is now alive
                 logout will tell wechat backstage to logout
@@ -154,7 +190,15 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def update_chatroom(self, userName, detailedMember=False):
+    @overload
+    def update_chatroom(self, userName: str, detailedMember: bool = False) -> Chatroom | ReturnValue | None: ...
+
+    @overload
+    def update_chatroom(self, userName: str | list[str], detailedMember: bool = False
+                        ) -> Chatroom | ReturnValue | list[Chatroom | None] | None: ...
+
+    def update_chatroom(self, userName: str | list[str],
+                        detailedMember: bool = False) -> Chatroom | ReturnValue | list[Chatroom | None] | None:
         """ update chatroom
             for chatroom contact
                 - a chatroom contact need updating to be detailed
@@ -169,7 +213,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def update_friend(self, userName):
+    def update_friend(self, userName: str | list[str]) -> User | list[User | None] | None:
         """ update chatroom
             for friend contact
                 - once called, updated info will be stored
@@ -179,7 +223,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_contact(self, update=False):
+    def get_contact(self, update: bool = False, timeout: float | tuple[float, float] | None = None) -> Rooms:
         """ fetch part of contact
             for part
                 - all the massive platforms and friends are fetched
@@ -192,7 +236,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_friends(self, update=False):
+    def get_friends(self, update: bool = False) -> ContactList[User]:
         """ fetch friends list
             for options
                 - update: if not set, local value will be returned
@@ -202,7 +246,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_chatrooms(self, update=False, contactOnly=False):
+    def get_chatrooms(self, update: bool = False, contactOnly: bool = False) -> Rooms:
         """ fetch chatrooms list
             for options
                 - update: if not set, local value will be returned
@@ -213,7 +257,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_mps(self, update=False):
+    def get_mps(self, update: bool = False) -> ContactList[MassivePlatform]:
         """ fetch massive platforms list
             for options
                 - update: if not set, local value will be returned
@@ -223,7 +267,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def set_alias(self, userName, alias):
+    def set_alias(self, userName: str, alias: str) -> ReturnValue:
         """ set alias for a friend
             for options
                 - userName: 'UserName' key of info dict
@@ -232,7 +276,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def set_pinned(self, userName, isPinned=True):
+    def set_pinned(self, userName: str, isPinned: bool = True) -> ReturnValue:
         """ set pinned for a friend or a chatroom
             for options
                 - userName: 'UserName' key of info dict
@@ -241,7 +285,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def add_friend(self, userName, status=2, verifyContent='', autoUpdate=True):
+    def add_friend(self, userName: str, status: int = 2, verifyContent: str = '',
+                   autoUpdate: bool = True) -> ReturnValue:
         """ add a friend or accept a friend
             for options
                 - userName: 'UserName' for friend's info dict
@@ -254,7 +299,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def get_head_img(self, userName=None, chatroomUserName=None, picDir=None):
+    def get_head_img(self, userName: str | None = None, chatroomUserName: str | None = None,
+                     picDir: str | None = None) -> ReturnValue | bytes:
         """ place for docs
             for options
                 - if you want to get chatroom header: only set chatroomUserName
@@ -264,7 +310,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def create_chatroom(self, memberList, topic=''):
+    def create_chatroom(self, memberList: Members, topic: str = '') -> ReturnValue:
         """ create a chatroom
             for creating
                 - its calling frequency is strictly limited
@@ -275,7 +321,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def set_chatroom_name(self, chatroomUserName, name):
+    def set_chatroom_name(self, chatroomUserName: str, name: str) -> ReturnValue:
         """ set chatroom name
             for setting
                 - it makes an updating of chatroom
@@ -287,7 +333,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def delete_member_from_chatroom(self, chatroomUserName, memberList):
+    def delete_member_from_chatroom(self, chatroomUserName: str, memberList: Members) -> ReturnValue:
         """ deletes members from chatroom
             for deleting
                 - you can't delete yourself
@@ -300,8 +346,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def add_member_into_chatroom(self, chatroomUserName, memberList,
-                                 useInvitation=False):
+    def add_member_into_chatroom(self, chatroomUserName: str, memberList: Members,
+                                 useInvitation: bool = False) -> ReturnValue:
         """ add members into chatroom
             for adding
                 - you can't add yourself or member already in chatroom
@@ -316,7 +362,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send_raw_msg(self, msgType, content, toUserName):
+    def send_raw_msg(self, msgType: int, content: str, toUserName: str | None) -> ReturnValue:
         """ many messages are sent in a common way
             for demo
                 .. code:: python
@@ -331,7 +377,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send_msg(self, msg='Test Message', toUserName=None):
+    def send_msg(self, msg: str = 'Test Message', toUserName: str | None = None) -> ReturnValue:
         """ send plain text message
             for options
                 - msg: should be unicode if there's non-ascii words in msg
@@ -340,8 +386,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def upload_file(self, fileDir, isPicture=False, isVideo=False,
-                    toUserName='filehelper', file_=None, preparedFile=None):
+    def upload_file(self, fileDir: str, isPicture: bool = False, isVideo: bool = False, toUserName: str = 'filehelper',
+                    file_: IO[bytes] | None = None, preparedFile: PreparedFile | None = None) -> ReturnValue:
         """ upload file to server and get mediaId
             for options
                 - fileDir: dir for file ready for upload
@@ -354,7 +400,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send_file(self, fileDir, toUserName=None, mediaId=None, file_=None):
+    def send_file(self, fileDir: str, toUserName: str | None = None, mediaId: str | None = None,
+                  file_: IO[bytes] | None = None) -> ReturnValue:
         """ send attachment
             for options
                 - fileDir: dir for file ready for upload
@@ -365,7 +412,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send_image(self, fileDir=None, toUserName=None, mediaId=None, file_=None):
+    def send_image(self, fileDir: str | None = None, toUserName: str | None = None, mediaId: str | None = None,
+                   file_: IO[bytes] | None = None) -> ReturnValue:
         """ send image
             for options
                 - fileDir: dir for file ready for upload
@@ -377,7 +425,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send_video(self, fileDir=None, toUserName=None, mediaId=None, file_=None):
+    def send_video(self, fileDir: str | None = None, toUserName: str | None = None, mediaId: str | None = None,
+                   file_: IO[bytes] | None = None) -> ReturnValue:
         """ send video
             for options
                 - fileDir: dir for file ready for upload
@@ -389,7 +438,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def send(self, msg, toUserName=None, mediaId=None):
+    def send(self, msg: str, toUserName: str | None = None, mediaId: str | None = None) -> ReturnValue:
         """ wrapped function for all the sending functions
             for options
                 - msg: message starts with different string indicates different type
@@ -402,7 +451,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def revoke(self, msgId, toUserName, localId=None):
+    def revoke(self, msgId: str, toUserName: str, localId: str | None = None) -> ReturnValue:
         """ revoke message with its and msgId
             for options
                 - msgId: message Id on server
@@ -412,7 +461,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def dump_login_status(self, fileDir=None):
+    def dump_login_status(self, fileDir: str | None = None) -> None:
         """ dump login status to a specific file
             for option
                 - fileDir: dir for dumping login status
@@ -420,8 +469,8 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def load_login_status(self, fileDir,
-                          loginCallback=None, exitCallback=None):
+    def load_login_status(self, fileDir: str, loginCallback: Callback | None = None,
+                          exitCallback: Callback | None = None, recur: bool = False) -> ReturnValue:
         """ load login status from a specific file
             for option
                 - fileDir: file for loading login status
@@ -433,9 +482,9 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def auto_login(self, hotReload=False, statusStorageDir='itchat.pkl',
-                   enableCmdQR=False, picDir=None, qrCallback=None,
-                   loginCallback=None, exitCallback=None):
+    def auto_login(self, hotReload: bool = False, statusStorageDir: str = 'itchat.pkl', enableCmdQR: bool | int = False,
+                   picDir: str | None = None, qrCallback: QrCallback | None = None,
+                   loginCallback: Callback | None = None, exitCallback: Callback | None = None) -> None:
         """ log in like web wechat does
             for log in
                 - a QR code will be downloaded and opened
@@ -465,7 +514,7 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def configured_reply(self):
+    def configured_reply(self) -> None:
         """ determine the type of message and reply if its method is defined
             however, I use a strange way to determine whether a msg is from massive platform
             I haven't found a better solution here
@@ -474,14 +523,14 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def msg_register(self, msgType,
-                     isFriendChat=False, isGroupChat=False, isMpChat=False):
+    def msg_register(self, msgType: str | list[str] | tuple[str, ...], isFriendChat: bool = False,
+                     isGroupChat: bool = False, isMpChat: bool = False) -> Callable[[Reply], Reply]:
         """ a decorator constructor
             return a specific decorator based on information given
         """
         raise NotImplementedError()
 
-    def run(self, debug=True, blockThread=True):
+    def run(self, debug: bool = False, blockThread: bool = True) -> None:
         """ start auto respond
             for option
                 - debug: if set, debug info will be shown on screen
@@ -489,15 +538,39 @@ class Core(object):
         """
         raise NotImplementedError()
 
-    def search_friends(self, name=None, userName=None, remarkName=None, nickName=None,
-                       wechatAccount=None):
+    @overload
+    def search_friends(self, *, userName: str | None) -> User | None: ...
+
+    @overload
+    def search_friends(self, name: str | None = None, userName: str | None = None, remarkName: str | None = None,
+                       nickName: str | None = None,
+                       wechatAccount: str | None = None) -> User | list[User] | None: ...
+
+    def search_friends(self, name: str | None = None, userName: str | None = None, remarkName: str | None = None,
+                       nickName: str | None = None, wechatAccount: str | None = None) -> User | list[User] | None:
         return self.storageClass.search_friends(name, userName, remarkName,
                                                 nickName, wechatAccount)
 
-    def search_chatrooms(self, name=None, userName=None):
+    @overload
+    def search_chatrooms(self, *, userName: str | None) -> Chatroom | None: ...
+
+    @overload
+    def search_chatrooms(self, name: str | None = None,
+                         userName: str | None = None) -> Chatroom | list[Chatroom] | None: ...
+
+    def search_chatrooms(self, name: str | None = None,
+                         userName: str | None = None) -> Chatroom | list[Chatroom] | None:
         return self.storageClass.search_chatrooms(name, userName)
 
-    def search_mps(self, name=None, userName=None):
+    @overload
+    def search_mps(self, *, userName: str | None) -> MassivePlatform | None: ...
+
+    @overload
+    def search_mps(self, name: str | None = None,
+                   userName: str | None = None) -> MassivePlatform | list[MassivePlatform] | None: ...
+
+    def search_mps(self, name: str | None = None,
+                   userName: str | None = None) -> MassivePlatform | list[MassivePlatform] | None:
         return self.storageClass.search_mps(name, userName)
 
 

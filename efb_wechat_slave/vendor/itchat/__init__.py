@@ -8,7 +8,7 @@ __version__ = VERSION
 instanceList: list[Core] = []
 
 
-def new_instance():
+def new_instance() -> Core:
     newInstance = Core()
     instanceList.append(newInstance)
     return newInstance

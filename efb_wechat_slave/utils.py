@@ -5,7 +5,7 @@ import os
 import subprocess
 import json
 from tempfile import NamedTemporaryFile
-from typing import Dict, Any, TYPE_CHECKING, List, IO
+from typing import Dict, Any, TYPE_CHECKING, List, IO, Optional
 
 
 from ehforwarderbot.types import MessageID
@@ -142,7 +142,7 @@ class ExperimentalFlagsManager:
         'replace_emoticon': True,
     }
 
-    def __init__(self, channel: 'WeChatChannel'):
+    def __init__(self, channel: 'WeChatChannel') -> None:
         self.config: Dict[str, Any] = ExperimentalFlagsManager.DEFAULT_VALUES.copy()
         self.config.update(channel.config.get('flags', dict()) or dict())
 
@@ -152,7 +152,7 @@ class ExperimentalFlagsManager:
         return self.config[flag_key]
 
 
-def wechat_string_unescape(content: str, replace_emoticon: bool = True) -> str:
+def wechat_string_unescape(content: Optional[str], replace_emoticon: bool = True) -> str:
     """
     Unescape a WeChat HTML string.
 
@@ -203,14 +203,14 @@ def imgcat(file: io.BytesIO, filename: str) -> str:
     from a filename and a image file
     """
 
-    def print_osc():
-        if str(os.environ.get("TERM", "")).startswith("screen"):
+    def print_osc() -> str:
+        if os.environ.get("TERM", "").startswith("screen"):
             return "\x1bPtmux;\x1b\x1b]"
         else:
             return "\x1b]"
 
-    def print_st():
-        if str(os.environ.get("TERM", "")).startswith("screen"):
+    def print_st() -> str:
+        if os.environ.get("TERM", "").startswith("screen"):
             return "\x07\x1b\\"
         else:
             return "\x07"

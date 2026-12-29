@@ -1,9 +1,10 @@
 from gettext import translation
+from importlib.resources import files
 from io import StringIO
+from typing import Any, Dict, List, Optional, Tuple
 
 import cjkwrap
 from bullet import YesNo, Numbers, Bullet, Check
-from pkg_resources import resource_filename
 from ruamel.yaml import YAML
 
 from ehforwarderbot import coordinator, utils
@@ -11,14 +12,14 @@ from ehforwarderbot.types import ModuleID
 from . import WeChatChannel
 
 
-def print_wrapped(text):
+def print_wrapped(text: str) -> None:
     paras = text.split("\n")
     for i in paras:
         print(*cjkwrap.wrap(i), sep="\n")
 
 
 translator = translation("efb_wechat_slave",
-                         resource_filename('efb_wechat_slave', 'locale'),
+                         str(files('efb_wechat_slave') / 'locale'),
                          fallback=True)
 
 _ = translator.gettext
@@ -26,9 +27,9 @@ ngettext = translator.ngettext
 
 
 class DataModel:
-    data: dict
+    data: Dict[str, Any]
 
-    def __init__(self, profile: str, instance_id: str):
+    def __init__(self, profile: str, instance_id: Optional[str]) -> None:
         coordinator.profile = profile
         self.profile = profile
         self.instance_id = instance_id
@@ -42,7 +43,7 @@ class DataModel:
         else:
             self.data = self.yaml.load(self.config_path.open())
 
-    def build_default_config(self):
+    def build_default_config(self) -> None:
         s = _(
             # TRANSLATORS: This part of text must be formatted in a monospaced font and no line shall exceed the width of a 70-cell-wide terminal.
             "# ===========================================\n"
@@ -59,12 +60,13 @@ class DataModel:
         str_io.seek(0)
         self.data = self.yaml.load(str_io)
 
-    def save(self):
+    def save(self) -> None:
         with self.config_path.open('w') as f:
             self.yaml.dump(self.data, f)
 
 
-flags_settings = {
+# Name: default, kind of value, choices, description
+flags_settings: Dict[str, Tuple[Any, str, Optional[List[str]], str]] = {
     "refresh_friends":
         (False, 'bool', None,
          _('Force refresh the entire chat list every time when queried.'
@@ -140,7 +142,7 @@ flags_settings = {
 }
 
 
-def setup_experimental_flags(data):
+def setup_experimental_flags(data: DataModel) -> None:
     print_wrapped(_(
         "EWS does not require any configuration, you only need to scan "
         "a QR code when you start up EH Forwarder Bot. It’s as simple as "
@@ -176,8 +178,8 @@ def setup_experimental_flags(data):
                 .launch(default=default)
             data.data['flags'][key] = ans
         elif cat == 'choices':
+            assert isinstance(params, list)
             try:
-                assert isinstance(params, list)
                 default = params.index(default)
             except ValueError:
                 default = 0
@@ -208,7 +210,7 @@ def setup_experimental_flags(data):
     print(_("OK"))
 
 
-def wizard(profile, instance_id):
+def wizard(profile: str, instance_id: Optional[str]) -> None:
     data = DataModel(profile, instance_id)
 
     print_wrapped(_(

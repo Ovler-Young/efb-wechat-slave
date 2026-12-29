@@ -248,6 +248,17 @@ EWS 的 \ ``Chat``\  提供了以下的 \ ``vendor_specific``\  项目
 - ``has_photo_album`` *(bool)*
   不明。提取自 API。
 
+开发
+----
+
+开发环境由 `uv <https://docs.astral.sh/uv/>`__ 管理，使用 Python 3.10：
+
+.. code:: shell
+
+    uv sync
+    uv run pytest
+    uv run pyrefly check
+
 开源许可
 --------
 

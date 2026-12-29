@@ -1,7 +1,7 @@
 # coding: utf-8
 
 import logging
-from typing import Optional, List, TYPE_CHECKING, Dict, Any, Tuple
+from typing import Optional, List, TYPE_CHECKING, Dict, Any, Tuple, cast
 from uuid import uuid4
 
 from ehforwarderbot import Chat
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 class ChatManager:
 
-    def __init__(self, channel: 'WeChatChannel'):
+    def __init__(self, channel: 'WeChatChannel') -> None:
         self.channel: 'WeChatChannel' = channel
         self.logger: logging.Logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ class ChatManager:
             name=self._("Chat Missing")
         )
 
-        self.efb_chat_objs: Dict[str, Chat] = {}
+        self.efb_chat_objs: Dict[Optional[str], Chat] = {}
         # Cached Chat objects. Key: tuple(chat PUID, group PUID or None)
 
         # Load system chats
@@ -52,7 +52,7 @@ class ChatManager:
             )
 
     @property
-    def bot(self):
+    def bot(self) -> wxpy.Bot:
         return self.channel.bot
 
     def get_wxpy_chat_by_uid(self, uid: str) -> wxpy.Chat:
@@ -83,7 +83,7 @@ class ChatManager:
         # self.logger.debug("Converting WXPY chat %r, %sin recursive mode", chat, '' if recursive else 'not ')
         # self.logger.debug("WXPY chat with ID: %s, name: %s, alias: %s;", chat.puid, chat.nick_name, chat.alias)
         if chat is None:
-            return self.MISSING_USER
+            return self.MISSING_CHAT
 
         cache_key = chat.puid
 
@@ -114,7 +114,7 @@ class ChatManager:
                 for member in chat.members:
                     if member.puid in missing_puids:
                         member_name, member_alias = self.get_name_alias(member)
-                        efb_chat.add_member(name=member_name, alias=member_alias, uid=member.puid,
+                        efb_chat.add_member(name=member_name, alias=member_alias, uid=ChatID(cast(str, member.puid)),
                                             vendor_specific={'is_mp': False})
         elif chat == chat.bot.self:
             efb_chat = PrivateChat(channel=self.channel, uid=chat_id, name=chat_name,
@@ -126,7 +126,7 @@ class ChatManager:
                 if i.user_name == self.bot.self.user_name:
                     continue
                 member_name, member_alias = self.get_name_alias(i)
-                efb_chat.add_member(name=member_name, alias=member_alias, uid=i.puid, vendor_specific={'is_mp': False})
+                efb_chat.add_member(name=member_name, alias=member_alias, uid=ChatID(cast(str, i.puid)), vendor_specific={'is_mp': False})
         elif isinstance(chat, wxpy.MP):
             efb_chat = PrivateChat(channel=self.channel, uid=chat_id, name=chat_name,
                                    alias=chat_alias, vendor_specific={'is_mp': True})
@@ -160,21 +160,6 @@ class ChatManager:
                 chat: wxpy.Chat = wxpy.Chat(wxpy.utils.wrap_user_name(uid), self.bot)
             else:
                 chat = wxpy.utils.ensure_one(self.bot.search(puid=uid))
-            return self.wxpy_chat_to_efb_chat(chat)
-        except ValueError:
-            if not refresh:
-                return self.search_chat(uid, refresh=True)
-            else:
-                raise EFBChatNotFound()
-
-    def search_member(self, uid: str, member_id: str, refresh: bool = False) -> Chat:
-        group = self.search_chat(uid)
-        if not isinstance(group, wxpy.Group):
-            raise EFBChatNotFound()
-        try:
-            if refresh:
-                self.bot.chats(True)
-            chat: wxpy.Chat = wxpy.utils.ensure_one(group.search(puid=member_id))
             return self.wxpy_chat_to_efb_chat(chat)
         except ValueError:
             if not refresh:

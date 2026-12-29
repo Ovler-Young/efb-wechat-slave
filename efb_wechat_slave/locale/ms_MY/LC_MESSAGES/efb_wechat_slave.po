@@ -617,3 +617,12 @@ msgstr ""
 #: efb_wechat_slave/__init__.py:225
 msgid "WeChat is not logged in yet, waiting for a QR code scan."
 msgstr ""
+
+#: efb_wechat_slave/__init__.py
+#, python-brace-format
+msgid "Nothing was changed: {0} chats share the ID {1}. Please set the remark name in WeChat on your phone."
+msgstr ""
+
+#: efb_wechat_slave/__init__.py
+msgid "Error occurred while processing (SA01)."
+msgstr ""
