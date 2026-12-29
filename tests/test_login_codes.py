@@ -168,3 +168,14 @@ def test_ended_session_at_start_asks_the_phone_once_then_shows_codes(wechat, mas
 
     assert texts(master) == ["Confirm on your phone.", SCAN, EXPIRED, LOADING, "Successfully logged in."]
     assert [name for name, _, _ in wechat.requests].count("webwxpushloginurl") == 1
+
+
+@pytest.mark.parametrize("damaged", [b"", pickle.dumps({"version": "1"})[:-5]], ids=["empty", "cut off"])
+def test_saved_session_that_cannot_be_read_brings_a_code(master, start, tmp_path, damaged):
+    (tmp_path / "wxpy.pkl").write_bytes(damaged)
+
+    start()
+
+    wait_until(lambda: "Successfully logged in." in texts(master))
+    assert texts(master) == [SCAN, LOADING, "Successfully logged in."]
+    assert pickle.loads((tmp_path / "wxpy.pkl").read_bytes())["loginInfo"]

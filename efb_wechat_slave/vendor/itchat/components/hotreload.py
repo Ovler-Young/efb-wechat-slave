@@ -60,10 +60,11 @@ def load_login_status(self, fileDir,
         with open(fileDir, 'wb') as f:
             f.write(src)
         return self.load_login_status(fileDir, loginCallback, exitCallback, recur=True)
-    except FileNotFoundError:
-        logger.debug('No such file, loading login status failed.')
+    except (FileNotFoundError, EOFError, pickle.UnpicklingError):
+        # An empty or cut-off file counts like none: the next login writes it anew.
+        logger.debug('No file that can be read, loading login status failed.')
         return ReturnValue({'BaseResponse': {
-            'ErrMsg': 'No such file, loading login status failed.',
+            'ErrMsg': 'No file that can be read, loading login status failed.',
             'Ret': -1002, }})
 
     if j.get('version', '') != VERSION:

@@ -331,6 +331,9 @@ class WeChatChannel(SlaveChannel):
     def _show_login_failure(self, error: Exception):
         """Tell the user why logging in failed, with any link in the reason also as a QR code."""
         reason = str(error) or type(error).__name__
+        if isinstance(error, requests.RequestException):
+            # Its text can quote the request, whose query holds login tickets.
+            reason = re.sub(r"\?\S+", "?…", reason)
         self._show_in_master('status', self._("Failed to log in to WeChat: {error}\nTrying again.")
                              .format(error=reason))
         link = re.search(r"https?://[\w\-.~:/?#\[\]@!$&()*+,;=%]+", reason, re.ASCII)
