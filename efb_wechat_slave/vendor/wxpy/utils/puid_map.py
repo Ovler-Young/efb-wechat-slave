@@ -1,8 +1,7 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import atexit
-import collections
 import difflib
 import os
 import pickle
@@ -13,8 +12,9 @@ import logging
 import logging.handlers
 
 import threading
-from typing import Optional, TYPE_CHECKING, Tuple
 from collections import UserDict
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NoReturn, Optional, Tuple, TypeVar, Union
 
 if TYPE_CHECKING:
     from ..api.chats.chat import Chat
@@ -55,17 +55,28 @@ PuidMap 中包含 4 个 dict，分别为
 """
 
 # Type definitions
-Caption = Tuple[str, Optional[str], Optional[str], Optional[str], Optional[str]]
+# nick name, gender, province, city, signature
+Caption = Tuple[Optional[str], Optional[int], Optional[str], Optional[str], Optional[str]]
+# user_name, wxid, remark_name
+Attrs = Tuple[Optional[str], Union[str, int, None], Optional[str]]
+
+K = TypeVar('K')
+V = TypeVar('V')
 
 file_io_logger: logging.Logger = logging.getLogger(__name__)
 
-# Attributes of a chat read once, so that matching does not touch the chat again.
-_ChatInfo = collections.namedtuple('_ChatInfo', ('label', 'user_name', 'attrs', 'caption'))
+
+class _ChatInfo(NamedTuple):
+    """Attributes of a chat read once, so that matching does not touch the chat again."""
+    label: str | None
+    user_name: str
+    attrs: Attrs
+    caption: Caption
 
 
 class PuidMap(object):
 
-    SYSTEM_ACCOUNTS = {
+    SYSTEM_ACCOUNTS: ClassVar[dict[str, str]] = {
         'filehelper': '文件传输助手',
         'newsapp': '腾讯新闻',
         'fmessage': '朋友推荐消息',
@@ -117,7 +128,7 @@ class PuidMap(object):
 
     logger: Optional[logging.Logger] = None
 
-    def __init__(self, path, puid_logs=None) -> None:
+    def __init__(self, path: str | os.PathLike[str], puid_logs: str | None = None) -> None:
         """
         用于获取聊天对象的 puid (持续有效，并且稳定唯一的用户ID)，和保存映射关系
 
@@ -126,11 +137,11 @@ class PuidMap(object):
         """
         self.path = path
 
-        self.user_names = TwoWayDict()
-        self.wxids = TwoWayDict()
-        self.remark_names = TwoWayDict()
+        self.user_names: TwoWayDict[str, str] = TwoWayDict()
+        self.wxids: TwoWayDict[str | int, str] = TwoWayDict()
+        self.remark_names: TwoWayDict[str, str] = TwoWayDict()
 
-        self.captions = TwoWayDict()
+        self.captions: TwoWayDict[Caption, str] = TwoWayDict()
 
         self._thread_lock = threading.Lock()
         # Held while the map is written to disk, so that saves never overlap.
@@ -141,14 +152,14 @@ class PuidMap(object):
 
         # PUIDs handed out by this instance, i.e. during the current login session.
         # Kept in memory only.
-        self._claimed = set()
+        self._claimed: set[str] = set()
         # nick_name -> PUIDs that have (or had) a caption with that nick_name.
         # Built on first use; entries are verified against ``captions`` when read.
-        self._nick_index = None
+        self._nick_index: dict[str | None, set[str]] | None = None
         # user_name -> the PUID a chat was given when the contact list was matched
         # in this session, with the attributes it was last saved with. Kept in
         # memory only.
-        self._assigned = {}
+        self._assigned: dict[str, tuple[str, Attrs, Caption]] = {}
 
         if puid_logs:
             self.logger = logging.getLogger(__name__)
@@ -167,12 +178,12 @@ class PuidMap(object):
 
         atexit.register(self.dump)
 
-    def log(self, *args, **kwargs) -> None:
+    def log(self, *args: Any, **kwargs: Any) -> None:
         if self.logger:
             self.logger.debug(*args, **kwargs)
 
     @property
-    def attr_dicts(self) -> 'tuple[TwoWayDict, TwoWayDict, TwoWayDict]':
+    def attr_dicts(self) -> tuple[TwoWayDict[Any, str], ...]:
         return self.user_names, self.wxids, self.remark_names
 
     def __len__(self) -> int:
@@ -184,7 +195,7 @@ class PuidMap(object):
     def __nonzero__(self) -> bool:
         return bool(self.path)
 
-    def get_puid(self, chat: 'Chat'):
+    def get_puid(self, chat: Chat) -> str | None:
         """
         获取指定聊天对象的 puid
 
@@ -221,7 +232,7 @@ class PuidMap(object):
                 return assigned[0]
 
             puid = assigned[0] if assigned else (self._match_stable(info) or self._match_caption(info))
-            saved = self._saved_for(puid) if assigned else None
+            saved = self._saved_for(assigned[0]) if assigned else None
             puid, value_updated = self._store(info, puid)
             # The attributes are remembered whenever recording them changed what
             # is saved, so that a change that is undone later is recorded as well.
@@ -236,7 +247,7 @@ class PuidMap(object):
 
             return puid
 
-    def reconcile(self, chats) -> None:
+    def reconcile(self, chats: Iterable[Chat]) -> None:
         """
         Assign PUIDs to a whole contact list at once, usually right after login.
 
@@ -254,7 +265,7 @@ class PuidMap(object):
         """
 
         # Chats are read before taking the lock: reading one may need a PUID itself.
-        infos = {}
+        infos: dict[str, _ChatInfo] = {}
         for chat in chats:
             info = self._snapshot(chat)
             if info.user_name not in PuidMap.SYSTEM_ACCOUNTS and self._is_identifiable(info):
@@ -264,7 +275,7 @@ class PuidMap(object):
             self.log("Reconciling %s chats.", len(infos))
             value_updated = False
 
-            def store(info: _ChatInfo, puid):
+            def store(info: _ChatInfo, puid: str | None) -> bool:
                 puid, updated = self._store(info, puid)
                 self._assigned[info.user_name] = (puid, info.attrs, info.caption)
                 return updated
@@ -272,7 +283,7 @@ class PuidMap(object):
             pending = list(infos.values())
             for match in (self._match_stable, self._match_same_caption, self._match_compatible_caption,
                           self._match_relaxed):
-                unmatched = []
+                unmatched: list[_ChatInfo] = []
                 for info in pending:
                     puid = match(info)
                     if puid:
@@ -289,14 +300,14 @@ class PuidMap(object):
                 self.activate_dump()
                 self.log("Refreshing dump delay as value is changed.")
 
-    def _chats_being_read(self) -> set:
+    def _chats_being_read(self) -> set[str]:
         """The user_names of the chats being read in the current thread."""
         names = getattr(self._reading, 'names', None)
         if names is None:
             names = self._reading.names = set()
         return names
 
-    def _snapshot(self, chat: 'Chat') -> _ChatInfo:
+    def _snapshot(self, chat: Chat) -> _ChatInfo:
         """
         Read the attributes used for matching from a chat. Meanwhile, a
         lookup of the same chat in this thread finds no PUID.
@@ -308,7 +319,7 @@ class PuidMap(object):
             label = str(chat) if self.logger else None
 
             if user_name in PuidMap.SYSTEM_ACCOUNTS:
-                return _ChatInfo(label, user_name, None, None)
+                return _ChatInfo(label, user_name, (user_name, None, None), (None, None, None, None, None))
 
             # 5 common attributes for matching:
             # 1. Chat base name
@@ -336,7 +347,7 @@ class PuidMap(object):
     def _is_identifiable(info: _ChatInfo) -> bool:
         return bool(info.user_name and info.caption and info.caption[0])
 
-    def _match_stable(self, info: _ChatInfo):
+    def _match_stable(self, info: _ChatInfo) -> str | None:
         """
         Look up the PUID of a chat by its stable attributes. The thread lock
         must be held.
@@ -350,7 +361,7 @@ class PuidMap(object):
                 self.log("Chat %s is matched to PUID %s with attribute %s", info.label, puid, i)
                 return puid
 
-    def _match_caption(self, info: _ChatInfo):
+    def _match_caption(self, info: _ChatInfo) -> str | None:
         """
         Look up the PUID of a chat by the first stored caption with no
         conflicting value. The thread lock must be held.
@@ -363,15 +374,15 @@ class PuidMap(object):
                 self.log("Chat %s is matched to PUID %s attributes %s", info.label, self.captions[caption], caption)
                 return self.captions[caption]
 
-    def _match_compatible_caption(self, info: _ChatInfo):
+    def _match_compatible_caption(self, info: _ChatInfo) -> str | None:
         """Same as `_match_caption`, but only looks at captions with the same nick_name."""
         return self._match_indexed(info, self.match_captions)
 
-    def _match_same_caption(self, info: _ChatInfo):
+    def _match_same_caption(self, info: _ChatInfo) -> str | None:
         """Look up the PUID of a chat by a stored caption with the very same values."""
         return self._match_indexed(info, self.same_captions)
 
-    def _match_indexed(self, info: _ChatInfo, match):
+    def _match_indexed(self, info: _ChatInfo, match: Callable[[Caption, Caption], bool]) -> str | None:
         """
         Look up the PUID of the stored caption with the same nick_name as the
         chat for which `match(stored, chat_caption)` holds. If there are
@@ -386,7 +397,7 @@ class PuidMap(object):
             self.log("Chat %s is matched to PUID %s attributes %s", info.label, self.captions[caption], caption)
             return self.captions[caption]
 
-    def _nick_puids(self, nick_name):
+    def _nick_puids(self, nick_name: str | None) -> Iterable[str]:
         """
         PUIDs that may have a caption with the given nick_name. Callers must
         check the current caption of each, as outdated entries are not removed.
@@ -431,11 +442,11 @@ class PuidMap(object):
                  info.label, puid, self.captions.get_key(puid), info.caption)
         return puid
 
-    def _saved_for(self, puid):
+    def _saved_for(self, puid: str) -> list[object]:
         """What is saved for a PUID, apart from the user_name of the chat recorded last."""
         return [attr_dict.get_key(puid) for attr_dict in (self.wxids, self.remark_names, self.captions)]
 
-    def _store(self, info: _ChatInfo, puid):
+    def _store(self, info: _ChatInfo, puid: str | None) -> tuple[str, bool]:
         """
         Record a chat under a PUID, or under a new PUID if `None` is given,
         and mark the PUID as used in this session. The thread lock must be
@@ -597,7 +608,7 @@ class PuidMap(object):
                 self.log("Local disk - wxids: %s", self.wxids)
                 self.log("Local disk - remark_names: %s", self.remark_names)
                 self.log("Local disk - captions: %s", self.captions)
-        except (ImportError, ModuleNotFoundError) as e:
+        except ImportError as e:
             # Mitigate the pickling issue of migrating .wxpy to .vendor.wxpy
             if recur:
                 raise e
@@ -608,7 +619,7 @@ class PuidMap(object):
             return self.load(recur=True)
 
     @staticmethod
-    def get_caption(chat: 'Chat') -> Caption:
+    def get_caption(chat: Chat) -> Caption:
         return (
             chat.nick_name,
             getattr(chat, 'sex', None),
@@ -646,7 +657,7 @@ class PuidMap(object):
             return cap
 
 
-class TwoWayDict(UserDict):
+class TwoWayDict(UserDict[K, V]):
     """
     可双向查询，且 key, value 均为唯一的 dict
     限制: key, value 均须为不可变对象，且不支持 .update() 方法
@@ -654,32 +665,32 @@ class TwoWayDict(UserDict):
 
     def __init__(self) -> None:
         super(TwoWayDict, self).__init__()
-        self._reversed = dict()
+        self._reversed: dict[V, K] = dict()
 
-    def get_key(self, value: str):
+    def get_key(self, value: V) -> K | None:
         """
         通过 value 查找 key
         """
         return self._reversed.get(value)
 
-    def del_value(self, value) -> None:
+    def del_value(self, value: V) -> None:
         """
         删除 value 及对应的 key
         """
         del self[self._reversed[value]]
 
-    def __setitem__(self, key, value) -> None:
-        if self.get(key) != value:
+    def __setitem__(self, key: K, item: V) -> None:
+        if self.get(key) != item:
             if key in self:
                 self.del_value(self[key])
-            if value in self._reversed:
-                del self[self.get_key(value)]
-            self._reversed[value] = key
-            return super(TwoWayDict, self).__setitem__(key, value)
+            if item in self._reversed:
+                del self[self._reversed[item]]
+            self._reversed[item] = key
+            return super(TwoWayDict, self).__setitem__(key, item)
 
-    def __delitem__(self, key) -> None:
+    def __delitem__(self, key: K) -> None:
         del self._reversed[self[key]]
         return super(TwoWayDict, self).__delitem__(key)
 
-    def update(*args, **kwargs):
+    def update(*args: object, **kwargs: object) -> NoReturn:
         raise NotImplementedError

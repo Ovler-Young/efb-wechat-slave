@@ -1,5 +1,5 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import datetime
 import logging
@@ -7,28 +7,35 @@ import re
 import time
 from collections.abc import Callable
 from functools import partial, wraps
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Any, Concatenate, ParamSpec, TypeVar, cast
 
 from ...api.consts import ATTACHMENT, PICTURE, TEXT, VIDEO
 from ...utils import handle_response, PuidMap
 
 if TYPE_CHECKING:
+    from ....itchat.returnvalues import ReturnValue
+    from ..bot import Bot
     from ..messages import SentMessage
 
 logger = logging.getLogger(__name__)
 
+P = ParamSpec('P')
+_S = TypeVar('_S', bound='Chat')
+# Arguments of the itchat function of the same name (or its result), and attributes of the SentMessage.
+SendCall = tuple[dict[str, Any], dict[str, Any]]
 
-def wrapped_send(msg_type: str | None):
+
+def wrapped_send(msg_type: str | None) -> Callable[[Callable[Concatenate[_S, P], SendCall]], Callable[Concatenate[_S, P], SentMessage]]:
     """
     send() 系列方法较为雷同，因此采用装饰器方式完成发送，并返回 SentMessage 对象
     """
 
-    def decorator(func) -> Callable[..., 'SentMessage']:
+    def decorator(func: Callable[Concatenate[_S, P], SendCall]) -> Callable[Concatenate[_S, P], SentMessage]:
         @wraps(func)
-        def wrapped(self, *args, **kwargs) -> 'SentMessage':
+        def wrapped(self: _S, *args: P.args, **kwargs: P.kwargs) -> SentMessage:
 
             # 用于初始化 SentMessage 的属性
-            sent_attrs = dict(
+            sent_attrs: dict[str, Any] = dict(
                 type=msg_type, receiver=self,
                 create_time=datetime.datetime.now()
             )
@@ -51,7 +58,7 @@ def wrapped_send(msg_type: str | None):
                 ))
 
                 @handle_response()
-                def do_send():
+                def do_send() -> ReturnValue:
                     return itchat_partial_func(**itchat_call_or_ret)
 
                 ret = do_send()
@@ -62,7 +69,7 @@ def wrapped_send(msg_type: str | None):
             sent_attrs['receive_time'] = datetime.datetime.now()
 
             try:
-                sent_attrs['id'] = int(ret.get('MsgID'))
+                sent_attrs['id'] = int(cast(str, ret.get('MsgID')))
             except (ValueError, TypeError):
                 pass
 
@@ -85,13 +92,13 @@ class Chat(object):
     """
     SYSTEM_ACCOUNTS = PuidMap.SYSTEM_ACCOUNTS
 
-    def __init__(self, raw, bot) -> None:
+    def __init__(self, raw: dict[str, Any], bot: Bot) -> None:
 
         self.raw = raw
         self.bot = bot
 
     @property
-    def puid(self):
+    def puid(self) -> str | None:
         """
         持续有效，且稳定唯一的聊天对象/用户ID，适用于持久保存
 
@@ -114,7 +121,7 @@ class Chat(object):
             raise TypeError('puid is not enabled, you can enable it by `bot.enable_puid()`')
 
     @property
-    def nick_name(self):
+    def nick_name(self) -> str | None:
         """
         该聊天对象的昵称 (好友、群员的昵称，或群名称)
         """
@@ -124,7 +131,7 @@ class Chat(object):
             return self.raw.get('NickName')
 
     @property
-    def name(self):
+    def name(self) -> str | None:
         """
         | 该聊天对象的友好名称
         | 具体为: 从 备注名称、群聊显示名称、昵称(或群名称)，或微信号中
@@ -135,7 +142,7 @@ class Chat(object):
             if _name:
                 return _name
 
-    def send(self, content=None, media_id=None) -> 'SentMessage':
+    def send(self, content: object = None, media_id: str | None = None) -> SentMessage:
         """
         动态发送不同类型的消息，具体类型取决于 `msg` 的前缀。
 
@@ -152,7 +159,7 @@ class Chat(object):
         content = str('' if content is None else content)
 
         try:
-            method, content = re.match(r'@(\w{3})@(.+)', content).groups()
+            method, content = cast('re.Match[str]', re.match(r'@(\w{3})@(.+)', content)).groups()
         except AttributeError:
             method = None
 
@@ -162,7 +169,7 @@ class Chat(object):
             return self.send_msg(msg=content)
 
     @wrapped_send(TEXT)
-    def send_msg(self, msg=None) -> tuple[dict[str, str], dict[str, str]]:
+    def send_msg(self, msg: object = None) -> SendCall:
         """
         发送文本消息
 
@@ -180,7 +187,7 @@ class Chat(object):
     # Todo: 发送后可获取到 media_id
 
     @wrapped_send(PICTURE)
-    def send_image(self, path, file=None, media_id=None):
+    def send_image(self, path: str, file: IO[bytes] | None = None, media_id: str | None = None) -> SendCall:
         """
         发送图片
 
@@ -193,7 +200,7 @@ class Chat(object):
         return dict(fileDir=path, mediaId=media_id, file_=file), locals()
 
     @wrapped_send(ATTACHMENT)
-    def send_file(self, path, file=None, media_id=None):
+    def send_file(self, path: str, file: IO[bytes] | None = None, media_id: str | None = None) -> SendCall:
         """
         发送文件
 
@@ -206,7 +213,8 @@ class Chat(object):
         return dict(fileDir=path, mediaId=media_id, file_=file), locals()
 
     @wrapped_send(VIDEO)
-    def send_video(self, path=None, file=None, media_id=None):
+    def send_video(self, path: str | None = None, file: IO[bytes] | None = None,
+                   media_id: str | None = None) -> SendCall:
         """
         发送视频
 
@@ -219,7 +227,8 @@ class Chat(object):
         return dict(fileDir=path, mediaId=media_id, file_=file), locals()
 
     @wrapped_send(None)
-    def send_raw_msg(self, raw_type, raw_content, uri=None, msg_ext=None):
+    def send_raw_msg(self, raw_type: int, raw_content: str, uri: str | None = None,
+                     msg_ext: dict[str, Any] | None = None) -> SendCall:
         """
         以原始格式发送其他类型的消息。
 
@@ -269,7 +278,7 @@ class Chat(object):
         }
 
     @handle_response()
-    def mark_as_read(self):
+    def mark_as_read(self) -> ReturnValue:
         """
         消除当前聊天对象的未读提示小红点
         """
@@ -293,7 +302,7 @@ class Chat(object):
         return req.request('POST')
 
     @handle_response()
-    def pin(self):
+    def pin(self) -> ReturnValue:
         """
         将聊天对象置顶
         """
@@ -301,7 +310,7 @@ class Chat(object):
         return self.bot.core.set_pinned(userName=self.user_name, isPinned=True)
 
     @handle_response()
-    def unpin(self):
+    def unpin(self) -> ReturnValue:
         """
         取消聊天对象的置顶状态
         """
@@ -309,7 +318,7 @@ class Chat(object):
         return self.bot.core.set_pinned(userName=self.user_name, isPinned=False)
 
     @handle_response()
-    def get_avatar(self, save_path=None):
+    def get_avatar(self, save_path: str | None = None) -> ReturnValue | bytes:
         """
         获取头像
 
@@ -322,6 +331,7 @@ class Chat(object):
         from .member import Member
         from .friend import User
 
+        kwargs: dict[str, str | None]
         if isinstance(self, Group):
             kwargs = dict(userName=None, chatroomUserName=self.user_name)
         elif isinstance(self, Member):
@@ -338,7 +348,7 @@ class Chat(object):
         return self.bot.core.get_head_img(**kwargs)
 
     @property
-    def uin(self):
+    def uin(self) -> str | int | None:
         """
         微信中的聊天对象ID，固定且唯一
 
@@ -348,7 +358,7 @@ class Chat(object):
         return self.raw.get('Uin')
 
     @property
-    def alias(self):
+    def alias(self) -> str | None:
         """
         若用户进行过一次性的 "设置微信号" 操作，则该值为用户设置的"微信号"，固定且唯一
 
@@ -358,7 +368,7 @@ class Chat(object):
         return self.raw.get('Alias')
 
     @property
-    def wxid(self):
+    def wxid(self) -> str | int | None:
         """
         聊天对象的微信ID (实际为 .alias 或 .uin)
 
@@ -377,7 +387,7 @@ class Chat(object):
 
             同个聊天对象在不同用户中，此 ID **不一致** ，且可能在新会话中 **被改变**！
         """
-        return self.raw.get('UserName')
+        return cast(str, self.raw.get('UserName'))
 
     def __repr__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.name)
@@ -385,10 +395,10 @@ class Chat(object):
     def __unicode__(self) -> str:
         return '<{}: {}>'.format(self.__class__.__name__, self.name)
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return hash(self) == hash(other)
 
-    def __cmp__(self, other) -> int:
+    def __cmp__(self, other: object) -> int:
         if hash(self) == hash(other):
             return 0
         return 1

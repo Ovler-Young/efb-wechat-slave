@@ -8,7 +8,7 @@ import tempfile
 import threading
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Optional, Tuple, Dict, BinaryIO, List, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, Callable, Concatenate, Dict, List, Optional, ParamSpec, Tuple, cast
 from xml.etree import ElementTree as ETree
 from xml.etree.ElementTree import Element
 
@@ -23,7 +23,7 @@ from ehforwarderbot.chat import ChatMember, SystemChatMember
 from ehforwarderbot.message import LocationAttribute, LinkAttribute, MessageCommands, MessageCommand, \
     Substitutions
 from ehforwarderbot.status import MessageRemoval, ChatUpdates
-from ehforwarderbot.types import MessageID
+from ehforwarderbot.types import ChatID, MessageID
 from . import constants
 from . import utils as ews_utils
 from .vendor import wxpy
@@ -33,6 +33,8 @@ from .vendor.wxpy.api import consts
 
 if TYPE_CHECKING:
     from . import WeChatChannel
+
+_P = ParamSpec('_P')
 
 
 class SlaveMessageManager:
@@ -62,18 +64,20 @@ class SlaveMessageManager:
         if msg.author.user_name == self.bot.self.user_name and chat.self:
             author = chat.self
         else:
+            author_id = ChatID(cast(str, msg.author.puid))
             try:
-                author = chat.get_member(msg.author.puid)
+                author = chat.get_member(author_id)
             except KeyError:
                 # Enrol the new member to cache on the spot.
                 name, alias = self.channel.chats.get_name_alias(msg.author)
-                author = chat.add_member(uid=msg.author.puid, name=name, alias=alias, vendor_specific={'is_mp': False})
+                author = chat.add_member(uid=author_id, name=name, alias=alias, vendor_specific={'is_mp': False})
         return chat, author
 
     class Decorators:
         @classmethod
-        def wechat_msg_meta(cls, func: Callable):
-            def wrap_func(self: 'SlaveMessageManager', msg: wxpy.Message, *args, **kwargs) -> None:
+        def wechat_msg_meta(cls,
+                            func: Callable[Concatenate['SlaveMessageManager', wxpy.Message, _P], Optional[Message]]) -> Callable[Concatenate['SlaveMessageManager', wxpy.Message, _P], None]:
+            def wrap_func(self: 'SlaveMessageManager', msg: wxpy.Message, *args: _P.args, **kwargs: _P.kwargs) -> None:
                 logger = logging.getLogger(__name__)
 
                 # Check if channel is shutting down - drop message early
@@ -146,20 +150,21 @@ class SlaveMessageManager:
         self.bot.register(except_self=False, msg_types=consts.UNSUPPORTED)(self.wechat_system_unsupported_msg)
 
         @self.bot.register(msg_types=consts.SYSTEM)
-        def wc_msg_system_log(msg) -> None:
+        def wc_msg_system_log(msg: wxpy.Message) -> None:
             self.logger.debug("WeChat System Message:\n%s", repr(msg))
 
     @Decorators.wechat_msg_meta
     def wechat_text_msg(self, msg: wxpy.Message) -> Optional[Message]:
-        if msg.chat.user_name == "newsapp" and msg.text.startswith("<mmreader>"):
+        msg_text = cast(str, msg.text)  # a message of this type has one
+        if msg.chat.user_name == "newsapp" and msg_text.startswith("<mmreader>"):
             return self.wechat_newsapp_msg(msg)
-        if msg.text.startswith("http://weixin.qq.com/cgi-bin/redirectforward?args="):
+        if msg_text.startswith("http://weixin.qq.com/cgi-bin/redirectforward?args="):
             return self.wechat_location_msg(msg)
         chat, author = self.get_chat_and_author(msg)
         if self.channel.flag("text_post_processing"):
-            text = ews_utils.wechat_string_unescape(msg.text, self.channel.flag("replace_emoticon"))
+            text = ews_utils.wechat_string_unescape(msg_text, self.channel.flag("replace_emoticon"))
         else:
-            text = msg.text or ""
+            text = msg_text or ""
         efb_msg = Message(
             chat=chat, author=author,
             text=text,
@@ -167,16 +172,16 @@ class SlaveMessageManager:
         )
         if msg.is_at and chat.self:
             found = False
-            for i in re.finditer(r"@([^@\s]*)(?=\u2005|$|\s)", msg.text):
-                if i.groups()[0] in (self.bot.self.name, msg.chat.self.display_name):
+            for i in re.finditer(r"@([^@\s]*)(?=\u2005|$|\s)", msg_text):
+                if i.groups()[0] in (self.bot.self.name, cast(wxpy.Group, msg.chat).self.display_name):
                     found = True
                     efb_msg.substitutions = Substitutions({
                         i.span(): chat.self
                     })
             if not found:
-                append = "@" + self.bot.self.name
+                append = "@" + cast(str, self.bot.self.name)
                 efb_msg.substitutions = Substitutions({
-                    (len(msg.text) + 1, len(msg.text) + 1 + len(append)): chat.self
+                    (len(msg_text) + 1, len(msg_text) + 1 + len(append)): chat.self
                 })
                 efb_msg.text += " " + append
         return efb_msg
@@ -255,19 +260,20 @@ class SlaveMessageManager:
             author = chat.get_member(SystemChatMember.SYSTEM_ID)
         except KeyError:
             author = chat.add_system_member()
-        if any(i in msg.text for i in self.NEW_CHAT_PATTERNS):
+        msg_text = cast(str, msg.text)  # a message of this type has one
+        if any(i in msg_text for i in self.NEW_CHAT_PATTERNS):
             coordinator.send_status(ChatUpdates(
                 channel=self.channel,
                 new_chats=(chat.uid,)
             ))
-        elif any(i in msg.text for i in self.CHAT_AND_MEMBER_UPDATE_PATTERNS):
+        elif any(i in msg_text for i in self.CHAT_AND_MEMBER_UPDATE_PATTERNS):
             # TODO: detect actual member changes from message text
             coordinator.send_status(ChatUpdates(
                 channel=self.channel,
                 modified_chats=(chat.uid,)
             ))
         return Message(
-            text=msg.text,
+            text=msg_text,
             type=MsgType.Text,
             chat=chat,
             author=author,
@@ -276,9 +282,10 @@ class SlaveMessageManager:
     @Decorators.wechat_msg_meta
     def wechat_location_msg(self, msg: wxpy.Message) -> Message:
         efb_msg = Message()
-        efb_msg.text = msg.text.split('\n')[0][:-1]
-        efb_msg.attributes = LocationAttribute(latitude=float(msg.location['x']),
-                                               longitude=float(msg.location['y']))
+        efb_msg.text = cast(str, msg.text).split('\n')[0][:-1]
+        location = cast(Dict[str, Any], msg.location)
+        efb_msg.attributes = LocationAttribute(latitude=float(location['x']),
+                                               longitude=float(location['y']))
         efb_msg.type = MsgType.Location
         return efb_msg
 
@@ -292,7 +299,7 @@ class SlaveMessageManager:
                 return self.wechat_unsupported_msg(msg)
             else:
                 try:
-                    xml = ETree.fromstring(msg.raw.get('Content'))
+                    xml = ETree.fromstring(cast(str, msg.raw.get('Content')))
                     appmsg_type = self.get_node_text(xml, './appmsg/type', "")
                     source = self.get_node_text(xml, './appinfo/appname', "")
                     if appmsg_type == '2':  # Image
@@ -334,11 +341,11 @@ class SlaveMessageManager:
             links = links[:1]
 
         for i in links:
-            self.wechat_raw_link_msg(msg, i.title, i.summary, i.cover, i.url)
+            self.wechat_raw_link_msg(msg, cast(str, i.title), i.summary, i.cover, i.url)
 
     @Decorators.wechat_msg_meta
-    def wechat_channels_msg(self, msg: wxpy.Message) -> Message:
-        xml = ETree.fromstring(msg.raw.get('Content'))
+    def wechat_channels_msg(self, msg: wxpy.Message) -> Optional[Message]:
+        xml = ETree.fromstring(cast(str, msg.raw.get('Content')))
         title = self.get_node_text(xml, './appmsg/finderFeed/nickname', "")
         description = self.get_node_text(xml, './appmsg/finderFeed/desc', "")
         image = self.get_node_text(xml, './appmsg/finderFeed/mediaList/media/thumbUrl', "")
@@ -368,9 +375,10 @@ class SlaveMessageManager:
         return efb_msg
 
     @Decorators.wechat_msg_meta
-    def wechat_shared_link_msg(self, msg: wxpy.Message, source: str, title: str, des: str, url: str) -> Message:
+    def wechat_shared_link_msg(self, msg: wxpy.Message, source: str, title: str, des: str,
+                               url: str) -> Optional[Message]:
         share_mode = self.channel.flag('app_shared_link_mode')
-        xml = ETree.fromstring(msg.raw.get('Content'))
+        xml = ETree.fromstring(cast(str, msg.raw.get('Content')))
         thumb_url = self.get_node_text(xml, ".//thumburl", "")
         via = self._("Via {source}").format(source=source) if source else ""
         if thumb_url:
@@ -385,8 +393,8 @@ class SlaveMessageManager:
             return self.wechat_raw_link_msg(msg, title, des, None, url, suffix=via)
 
     @Decorators.wechat_msg_meta
-    def wechat_raw_link_msg(self, msg: wxpy.Message, title: str, description: str, image: str,
-                            url: str, suffix: str = "") -> Message:
+    def wechat_raw_link_msg(self, msg: wxpy.Message, title: str, description: Optional[str], image: Optional[str],
+                            url: Optional[str], suffix: str = "") -> Message:
 
         if url:
             efb_msg = Message(
@@ -411,7 +419,7 @@ class SlaveMessageManager:
         return efb_msg
 
     def wechat_newsapp_msg(self, msg: wxpy.Message) -> Optional[Message]:
-        xml = ETree.fromstring(msg.raw.get('Content'))
+        xml = ETree.fromstring(cast(str, msg.raw.get('Content')))
         news = xml.findall('.//category/item')
         e_msg = None
         if news:
@@ -452,7 +460,7 @@ class SlaveMessageManager:
     STICKER_IDS = ('MsgId', 'NewMsgId', 'MsgType', 'AppMsgType', 'HasProductId', 'MediaId', 'ImgStatus',
                    'Content.md5', 'Content.productid', 'Content.type', 'Content.len')
 
-    def describe_sticker(self, raw: dict) -> str:
+    def describe_sticker(self, raw: Dict[str, Any]) -> str:
         """Names of the fields WeChat filled in and of the sticker's XML attributes, with the values of STICKER_IDS."""
         fields: Dict[str, object] = {}
         for name, value in raw.items():
@@ -564,12 +572,13 @@ class SlaveMessageManager:
         return efb_msg
 
     def generate_card_info(self, msg: wxpy.Message) -> str:
-        gender = {1: self._("M"), 2: self._("F")}.get(msg.card.sex, msg.card.sex)
+        card = cast(wxpy.User, msg.card)
+        gender = {1: self._("M"), 2: self._("F")}.get(cast(int, card.sex), card.sex)
         txt = (self._("Card: {user.nick_name}\n"
                       "From: {user.province}, {user.city}\n"
                       "Bio: {user.signature}\n"
                       "Gender: {gender}"))
-        txt = txt.format(user=msg.card, gender=gender)
+        txt = txt.format(user=card, gender=gender)
         return txt
 
     @Decorators.wechat_msg_meta
@@ -583,7 +592,7 @@ class SlaveMessageManager:
                 MessageCommand(
                     name=self._("Send friend request"),
                     callable_name="add_friend",
-                    kwargs={"username": msg.card.user_name}
+                    kwargs={"username": cast(wxpy.User, msg.card).user_name}
                 )
             ])
         )
@@ -599,7 +608,7 @@ class SlaveMessageManager:
                 MessageCommand(
                     name=self._("Accept friend request"),
                     callable_name="accept_friend",
-                    kwargs={"username": msg.card.user_name}
+                    kwargs={"username": cast(wxpy.User, msg.card).user_name}
                 )
             ])
         )
@@ -674,7 +683,7 @@ class SlaveMessageManager:
         Returns:
             File path, MIME, File
         """
-        file: BinaryIO = tempfile.NamedTemporaryFile()  # type: ignore
+        file = cast(BinaryIO, tempfile.NamedTemporaryFile())
         try:
             if msg.type in [consts.ATTACHMENT, consts.VIDEO]:
                 with self.file_download_mutex_lock:

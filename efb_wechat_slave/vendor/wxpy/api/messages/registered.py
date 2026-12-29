@@ -1,22 +1,28 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import weakref
+from typing import TYPE_CHECKING, cast
 
 from ...api.consts import SYSTEM
+from .message_config import Handler, MessageConfig
+
+if TYPE_CHECKING:
+    from ..bot import Bot
+    from .message import Message
 
 
-class Registered(list):
-    def __init__(self, bot) -> None:
+class Registered(list[MessageConfig]):
+    def __init__(self, bot: Bot) -> None:
         """
         保存当前机器人所有已注册的消息配置
 
         :param bot: 所属的机器人
         """
         super(Registered, self).__init__()
-        self.bot = weakref.proxy(bot)
+        self.bot: Bot = weakref.proxy(bot)
 
-    def get_config(self, msg):
+    def get_config(self, msg: Message) -> MessageConfig | None:
         """
         获取给定消息的注册配置。每条消息仅匹配一个注册配置，后注册的配置具有更高的匹配优先级。
 
@@ -41,7 +47,7 @@ class Registered(list):
                 if (isinstance(chat, type) and isinstance(msg.chat, chat)) or chat == msg.chat:
                     return conf
 
-    def get_config_by_func(self, func):
+    def get_config_by_func(self, func: Handler) -> MessageConfig | None:
         """
         通过给定的函数找到对应的注册配置
 
@@ -53,14 +59,14 @@ class Registered(list):
             if conf.func == func:
                 return conf
 
-    def _change_status(self, func, enabled: bool) -> None:
+    def _change_status(self, func: Handler | None, enabled: bool) -> None:
         if func:
-            self.get_config_by_func(func).enabled = enabled
+            cast(MessageConfig, self.get_config_by_func(func)).enabled = enabled
         else:
             for conf in self:
                 conf.enabled = enabled
 
-    def enable(self, func=None) -> None:
+    def enable(self, func: Handler | None = None) -> None:
         """
         开启指定函数的对应配置。若不指定函数，则开启所有已注册配置。
 
@@ -68,7 +74,7 @@ class Registered(list):
         """
         self._change_status(func, True)
 
-    def disable(self, func=None) -> None:
+    def disable(self, func: Handler | None = None) -> None:
         """
         关闭指定函数的对应配置。若不指定函数，则关闭所有已注册配置。
 
@@ -76,15 +82,15 @@ class Registered(list):
         """
         self._change_status(func, False)
 
-    def _check_status(self, enabled: bool):
-        ret = list()
+    def _check_status(self, enabled: bool) -> list[MessageConfig]:
+        ret: list[MessageConfig] = list()
         for conf in self:
             if conf.enabled == enabled:
                 ret.append(conf)
         return ret
 
     @property
-    def enabled(self):
+    def enabled(self) -> list[MessageConfig]:
         """
         检查处于开启状态的配置
 
@@ -93,7 +99,7 @@ class Registered(list):
         return self._check_status(True)
 
     @property
-    def disabled(self):
+    def disabled(self) -> list[MessageConfig]:
         """
         检查处于关闭状态的配置
 

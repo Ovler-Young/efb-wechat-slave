@@ -1,5 +1,5 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 
 
@@ -10,13 +10,13 @@ class Article(object):
         """
 
         # 标题
-        self.title = None
+        self.title: str | None = None
         # 摘要
-        self.summary = None
+        self.summary: str | None = None
         # 文章 URL
-        self.url = None
+        self.url: str | None = None
         # 封面图片 URL
-        self.cover = None
+        self.cover: str | None = None
 
     def __repr__(self) -> str:
         return self.__unicode__()
@@ -27,10 +27,10 @@ class Article(object):
     def __hash__(self) -> int:
         return hash((Article, self.url))
 
-    def __eq__(self, other) -> bool:
+    def __eq__(self, other: object) -> bool:
         return hash(self) == hash(other)
 
-    def __cmp__(self, other) -> int:
+    def __cmp__(self, other: object) -> int:
         if hash(self) == hash(other):
             return 0
         return 1

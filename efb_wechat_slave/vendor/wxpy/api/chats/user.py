@@ -1,10 +1,16 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from ...utils import handle_response
 from .chat import Chat
+
+if TYPE_CHECKING:
+    from ....itchat.returnvalues import ReturnValue
+    from ..bot import Bot
+    from .friend import Friend
 
 logger = logging.getLogger(__name__)
 
@@ -14,18 +20,18 @@ class User(Chat):
     好友(:class:`Friend`)、群聊成员(:class:`Member`)，和公众号(:class:`MP`) 的基础类
     """
 
-    def __init__(self, raw, bot) -> None:
+    def __init__(self, raw: dict[str, Any], bot: Bot) -> None:
         super(User, self).__init__(raw, bot)
 
     @property
-    def remark_name(self):
+    def remark_name(self) -> str | None:
         """
         备注名称
         """
         return self.raw.get('RemarkName')
 
     @handle_response()
-    def set_remark_name(self, remark_name):
+    def set_remark_name(self, remark_name: str) -> ReturnValue:
         """
         设置或修改好友的备注名称
 
@@ -37,7 +43,7 @@ class User(Chat):
         return self.bot.core.set_alias(userName=self.user_name, alias=remark_name)
 
     @property
-    def sex(self):
+    def sex(self) -> int | None:
         """
         性别，目前有::
 
@@ -51,28 +57,28 @@ class User(Chat):
         return self.raw.get('Sex')
 
     @property
-    def province(self):
+    def province(self) -> str | None:
         """
         省份
         """
         return self.raw.get('Province')
 
     @property
-    def city(self):
+    def city(self) -> str | None:
         """
         城市
         """
         return self.raw.get('City')
 
     @property
-    def signature(self):
+    def signature(self) -> str | None:
         """
         个性签名
         """
         return self.raw.get('Signature')
 
     @property
-    def is_friend(self):
+    def is_friend(self) -> Friend | Literal[False] | None:
         """
         判断当前用户是否为好友关系
 
@@ -81,12 +87,12 @@ class User(Chat):
         if self.bot:
             try:
                 friends = self.bot.friends()
-                index = friends.index(self)
+                index = friends.index(cast('Friend', self))
                 return friends[index]
             except ValueError:
                 return False
 
-    def add(self, verify_content: str = ''):
+    def add(self, verify_content: str = '') -> ReturnValue:
         """
         把当前用户加为好友
 
@@ -94,7 +100,7 @@ class User(Chat):
         """
         return self.bot.add_friend(user=self, verify_content=verify_content)
 
-    def accept(self, verify_content: str = ''):
+    def accept(self, verify_content: str = '') -> Friend | None:
         """
         接受当前用户为好友
 

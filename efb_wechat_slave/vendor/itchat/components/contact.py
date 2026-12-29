@@ -1,19 +1,28 @@
+# pyrefly: ignore-errors[method-assign]
+# load_contact puts these functions in place of Core's stubs. Their types are still compared.
+from __future__ import annotations
+
 import copy
 import io
 import json
 import logging
 import re
 import time
+from typing import TYPE_CHECKING, Any, cast, overload
 
 from .. import utils
 from ..returnvalues import ReturnValue
 from ..storage import contact_change
 from ..utils import update_info_dict
 
+if TYPE_CHECKING:
+    from ..core import Core, Rooms
+    from ..storage.templates import Chatroom, ContactList, MassivePlatform, Members, User
+
 logger = logging.getLogger('itchat')
 
 
-def load_contact(core) -> None:
+def load_contact(core: type[Core]) -> None:
     core.update_chatroom = update_chatroom
     core.update_friend = update_friend
     core.get_contact = get_contact
@@ -30,7 +39,17 @@ def load_contact(core) -> None:
     core.add_member_into_chatroom = add_member_into_chatroom
 
 
-def update_chatroom(self, userName, detailedMember: bool = False):
+@overload
+def update_chatroom(self: Core, userName: str, detailedMember: bool = False) -> Chatroom | ReturnValue | None: ...
+
+
+@overload
+def update_chatroom(self: Core, userName: str | list[str], detailedMember: bool = False
+                    ) -> Chatroom | ReturnValue | list[Chatroom | None] | None: ...
+
+
+def update_chatroom(self: Core, userName: str | list[str],
+                    detailedMember: bool = False) -> Chatroom | ReturnValue | list[Chatroom | None] | None:
     if not isinstance(userName, list):
         userName = [userName]
     url = '%s/webwxbatchgetcontact?type=ex&r=%s' % (
@@ -52,7 +71,7 @@ def update_chatroom(self, userName, detailedMember: bool = False):
             'Ret': -1001, }})
 
     if detailedMember:
-        def get_detailed_member_info(encryChatroomId, memberList):
+        def get_detailed_member_info(encryChatroomId: str, memberList: Members) -> Members:
             url = '%s/webwxbatchgetcontact?type=ex&r=%s' % (
                 self.loginInfo['url'], int(time.time()))
             headers = {
@@ -70,7 +89,7 @@ def update_chatroom(self, userName, detailedMember: bool = False):
 
         MAX_GET_NUMBER = 50
         for chatroom in chatroomList:
-            totalMemberList = []
+            totalMemberList: list[dict[str, Any]] = []
             for i in range(int(len(chatroom['MemberList']) / MAX_GET_NUMBER + 1)):
                 memberList = chatroom['MemberList'][i * MAX_GET_NUMBER: (i + 1) * MAX_GET_NUMBER]
                 totalMemberList += get_detailed_member_info(chatroom['EncryChatRoomId'], memberList)
@@ -82,7 +101,7 @@ def update_chatroom(self, userName, detailedMember: bool = False):
     return r if 1 < len(r) else r[0]
 
 
-def update_friend(self, userName):
+def update_friend(self: Core, userName: str | list[str]) -> User | list[User | None] | None:
     if not isinstance(userName, list):
         userName = [userName]
     url = '%s/webwxbatchgetcontact?type=ex&r=%s' % (
@@ -106,7 +125,7 @@ def update_friend(self, userName):
 
 
 @contact_change
-def update_local_chatrooms(core, l):
+def update_local_chatrooms(core: Core, l: list[dict[str, Any]]) -> dict[str, Any]:
     """
         get a list of chatrooms for updating local chatrooms
         return a list of given chatrooms with updated info
@@ -139,8 +158,8 @@ def update_local_chatrooms(core, l):
                         oldMemberList.append(member)
         else:
             core.chatroomList.append(chatroom)
-            oldChatroom = utils.search_dict_list(
-                core.chatroomList, 'UserName', chatroom['UserName'])
+            oldChatroom = cast('Chatroom', utils.search_dict_list(
+                core.chatroomList, 'UserName', chatroom['UserName']))
         # delete useless members
         if len(chatroom['MemberList']) != len(oldChatroom['MemberList']) and \
                 chatroom['MemberList']:
@@ -176,7 +195,7 @@ def update_local_chatrooms(core, l):
 
 
 @contact_change
-def update_local_friends(core, l) -> None:
+def update_local_friends(core: Core, l: list[dict[str, Any]]) -> None:
     """
         get a list of friends or mps for updating local contact
     """
@@ -201,7 +220,7 @@ def update_local_friends(core, l) -> None:
 
 
 @contact_change
-def update_local_uin(core, msg):
+def update_local_uin(core: Core, msg: dict[str, Any]) -> dict[str, Any]:
     """
         content contains uins and StatusNotifyUserName contains username
         they are in same order, so what I do is to pair them together
@@ -272,11 +291,11 @@ def update_local_uin(core, msg):
     return r
 
 
-def get_contact(self, update: bool = False, timeout=None):
+def get_contact(self: Core, update: bool = False, timeout: float | tuple[float, float] | None = None) -> Rooms:
     if not update:
         return utils.contact_deep_copy(self, self.chatroomList)
 
-    def _get_contact(seq=0):
+    def _get_contact(seq: int = 0) -> tuple[int, list[dict[str, Any]]]:
         url = '%s/webwxgetcontact?r=%s&seq=%s&skey=%s' % (self.loginInfo['url'],
                                                           int(time.time()), seq, self.loginInfo['skey'])
         headers = {
@@ -298,13 +317,15 @@ def get_contact(self, update: bool = False, timeout=None):
         j = json.loads(r.content.decode('utf-8', 'replace'))
         return j.get('Seq', 0), j.get('MemberList')
 
-    seq, memberList = 0, []
-    while 1:
+    seq = 0
+    memberList: list[dict[str, Any]] = []
+    while True:
         seq, batchMemberList = _get_contact(seq)
         memberList.extend(batchMemberList)
         if seq == 0:
             break
-    chatroomList, otherList = [], []
+    chatroomList: list[dict[str, Any]] = []
+    otherList: list[dict[str, Any]] = []
     for m in memberList:
         if m['Sex'] != 0:
             otherList.append(m)
@@ -320,13 +341,13 @@ def get_contact(self, update: bool = False, timeout=None):
     return utils.contact_deep_copy(self, chatroomList)
 
 
-def get_friends(self, update: bool = False):
+def get_friends(self: Core, update: bool = False) -> ContactList[User]:
     if update:
         self.get_contact(update=True)
     return utils.contact_deep_copy(self, self.memberList)
 
 
-def get_chatrooms(self, update: bool = False, contactOnly: bool = False):
+def get_chatrooms(self: Core, update: bool = False, contactOnly: bool = False) -> Rooms:
     if contactOnly:
         return self.get_contact(update=True)
     else:
@@ -335,12 +356,12 @@ def get_chatrooms(self, update: bool = False, contactOnly: bool = False):
         return utils.contact_deep_copy(self, self.chatroomList)
 
 
-def get_mps(self, update: bool = False):
+def get_mps(self: Core, update: bool = False) -> ContactList[MassivePlatform]:
     if update: self.get_contact(update=True)
     return utils.contact_deep_copy(self, self.mpList)
 
 
-def set_alias(self, userName, alias) -> ReturnValue:
+def set_alias(self: Core, userName: str, alias: str) -> ReturnValue:
     oldFriendInfo = utils.search_dict_list(
         self.memberList, 'UserName', userName)
     if oldFriendInfo is None:
@@ -362,7 +383,7 @@ def set_alias(self, userName, alias) -> ReturnValue:
     return r
 
 
-def set_pinned(self, userName, isPinned: bool = True) -> ReturnValue:
+def set_pinned(self: Core, userName: str, isPinned: bool = True) -> ReturnValue:
     url = '%s/webwxoplog?pass_ticket=%s' % (
         self.loginInfo['url'], self.loginInfo['pass_ticket'])
     data = {
@@ -375,7 +396,8 @@ def set_pinned(self, userName, isPinned: bool = True) -> ReturnValue:
     return ReturnValue(rawResponse=r)
 
 
-def add_friend(self, userName, status: int = 2, verifyContent: str = '', autoUpdate: bool = True) -> ReturnValue:
+def add_friend(self: Core, userName: str, status: int = 2, verifyContent: str = '',
+               autoUpdate: bool = True) -> ReturnValue:
     """ Add a friend or accept a friend
         * for adding status should be 2
         * for accepting status should be 3
@@ -403,7 +425,8 @@ def add_friend(self, userName, status: int = 2, verifyContent: str = '', autoUpd
     return ReturnValue(rawResponse=r)
 
 
-def get_head_img(self, userName=None, chatroomUserName=None, picDir=None) -> ReturnValue | bytes:
+def get_head_img(self: Core, userName: str | None = None, chatroomUserName: str | None = None,
+                 picDir: str | None = None) -> ReturnValue | bytes:
     """ get head image
      * if you want to get chatroom header: only set chatroomUserName
      * if you want to get friend header: only set userName
@@ -449,7 +472,7 @@ def get_head_img(self, userName=None, chatroomUserName=None, picDir=None) -> Ret
         'PostFix': utils.get_image_postfix(tempStorage.read(20)), })
 
 
-def create_chatroom(self, memberList, topic: str = '') -> ReturnValue:
+def create_chatroom(self: Core, memberList: Members, topic: str = '') -> ReturnValue:
     url = '%s/webwxcreatechatroom?pass_ticket=%s&r=%s' % (
         self.loginInfo['url'], self.loginInfo['pass_ticket'], int(time.time()))
     data = {
@@ -465,7 +488,7 @@ def create_chatroom(self, memberList, topic: str = '') -> ReturnValue:
     return ReturnValue(rawResponse=r)
 
 
-def set_chatroom_name(self, chatroomUserName, name) -> ReturnValue:
+def set_chatroom_name(self: Core, chatroomUserName: str, name: str) -> ReturnValue:
     url = '%s/webwxupdatechatroom?fun=modtopic&pass_ticket=%s' % (
         self.loginInfo['url'], self.loginInfo['pass_ticket'])
     data = {
@@ -480,7 +503,7 @@ def set_chatroom_name(self, chatroomUserName, name) -> ReturnValue:
     return ReturnValue(rawResponse=r)
 
 
-def delete_member_from_chatroom(self, chatroomUserName, memberList) -> ReturnValue:
+def delete_member_from_chatroom(self: Core, chatroomUserName: str, memberList: Members) -> ReturnValue:
     url = '%s/webwxupdatechatroom?fun=delmember&pass_ticket=%s' % (
         self.loginInfo['url'], self.loginInfo['pass_ticket'])
     data = {
@@ -494,7 +517,7 @@ def delete_member_from_chatroom(self, chatroomUserName, memberList) -> ReturnVal
     return ReturnValue(rawResponse=r)
 
 
-def add_member_into_chatroom(self, chatroomUserName, memberList,
+def add_member_into_chatroom(self: Core, chatroomUserName: str, memberList: Members,
                              useInvitation: bool = False) -> ReturnValue:
     """ add or invite member into chatroom
      * there are two ways to get members into chatroom: invite or directly add
@@ -503,7 +526,7 @@ def add_member_into_chatroom(self, chatroomUserName, memberList,
     """
     if not useInvitation:
         chatroom = self.storageClass.search_chatrooms(userName=chatroomUserName)
-        if not chatroom: chatroom = self.update_chatroom(chatroomUserName)
+        if not chatroom: chatroom = cast('Chatroom | ReturnValue', self.update_chatroom(chatroomUserName))
         if len(chatroom['MemberList']) > self.loginInfo['InviteStartCount']:
             useInvitation = True
     if useInvitation:

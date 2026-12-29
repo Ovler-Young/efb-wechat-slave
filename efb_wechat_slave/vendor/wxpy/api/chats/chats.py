@@ -1,20 +1,24 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import logging
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
-from typing import List, TYPE_CHECKING, TypeVar
+from typing import Any, List, TYPE_CHECKING, TypeVar, cast
 
 from ...utils import match_attributes, match_name
 
 if TYPE_CHECKING:
-    from ..chats.chat import Chat
+    from ..bot import Bot
+    from .chat import Chat
+    from .group import Group
+    from .user import User
 
 logger = logging.getLogger(__name__)
 _T = TypeVar("_T", bound='Chat')
+_S = TypeVar("_S", bound='Chat')
 
 
 class Chats(List[_T]):
@@ -22,15 +26,15 @@ class Chats(List[_T]):
     多个聊天对象的合集，可用于搜索或统计
     """
 
-    def __init__(self, chat_list=None, source=None) -> None:
+    def __init__(self, chat_list: Iterable[_T] | None = None, source: Bot | Group | None = None) -> None:
         if chat_list:
             super(Chats, self).__init__(chat_list)
         self.source = source
 
-    def __add__(self, other):
+    def __add__(self, other: list[_S]) -> Chats[_T | _S]:  # pyrefly: ignore[bad-override]  # adds chats only, unlike list
         return Chats(super(Chats, self).__add__(other or list()))
 
-    def search(self, keywords=None, **attributes):
+    def search(self, keywords: str | Iterable[str] | None = None, **attributes: object) -> Chats[_T]:
         """
         在聊天对象合集中进行搜索
 
@@ -45,7 +49,7 @@ class Chats(List[_T]):
         :rtype: :class:`wxpy.Chats`
         """
 
-        def match(chat) -> bool | None:
+        def match(chat: _T) -> bool | None:
 
             if not match_name(chat, keywords):
                 return
@@ -55,7 +59,7 @@ class Chats(List[_T]):
 
         return Chats(filter(match, self), self.source)
 
-    def stats(self, attribs: Sequence[str] = ('sex', 'province', 'city')):
+    def stats(self, attribs: Sequence[str] = ('sex', 'province', 'city')) -> dict[str, Counter[Any]]:
         """
         统计各属性的分布情况
 
@@ -63,12 +67,12 @@ class Chats(List[_T]):
         :return: 统计结果
         """
 
-        def attr_stat(objects, attr_name):
+        def attr_stat(objects: Iterable[_T], attr_name: str) -> Counter[Any]:
             return Counter(list(map(lambda x: getattr(x, attr_name), objects)))
 
         from ...utils import ensure_list
         attribs = ensure_list(attribs)
-        ret = dict()
+        ret: dict[str, Counter[Any]] = dict()
         for attr in attribs:
             ret[attr] = attr_stat(self, attr)
         return ret
@@ -89,7 +93,7 @@ class Chats(List[_T]):
         from ...api.consts import MALE
         from ...api.bot import Bot
 
-        def top_n_text(attr: str, n):
+        def top_n_text(attr: str, n: int) -> str:
             top_n = list(filter(lambda x: x[0], stats[attr].most_common()))[:n]
             top_n = ['{}: {} ({:.2%})'.format(k, v, v / len(self)) for k, v in top_n]
             return '\n'.join(top_n)
@@ -153,7 +157,7 @@ class Chats(List[_T]):
         while to_add:
             adding = to_add.pop(0)
             logger.info('Adding {}'.format(adding))
-            ret = adding.add(verify_content=verify_content)
+            ret = cast('User', adding).add(verify_content=verify_content)
             logger.info(ret)
             logger.info('Waiting for {} seconds'.format(interval))
             if to_add:

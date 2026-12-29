@@ -1,3 +1,7 @@
+# pyrefly: ignore-errors[method-assign]
+# load_login puts these functions in place of Core's stubs. Their types are still compared.
+from __future__ import annotations
+
 import os, time, re, io
 import threading
 import json, xml.dom.minidom
@@ -5,6 +9,7 @@ from html import unescape
 from http.client import RemoteDisconnected
 import random
 import traceback, logging
+from typing import TYPE_CHECKING, Any, Callable, Literal, cast
 
 import requests
 from ehforwarderbot.__main__ import exit_event
@@ -16,10 +21,13 @@ from ..storage.templates import wrap_user_dict
 from .contact import update_local_chatrooms, update_local_friends
 from .messages import produce_msg
 
+if TYPE_CHECKING:
+    from ..core import Callback, Core, QrCallback
+
 logger = logging.getLogger('itchat')
 
 
-def load_login(core) -> None:
+def load_login(core: type[Core]) -> None:
     core.login = login
     core.get_QRuuid = get_QRuuid
     core.get_QR = get_QR
@@ -33,8 +41,8 @@ def load_login(core) -> None:
     core.logout = logout
 
 
-def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
-          loginCallback=None, exitCallback=None) -> None:
+def login(self: Core, enableCmdQR: bool | int = False, picDir: str | None = None, qrCallback: QrCallback | None = None,
+          loginCallback: Callback | None = None, exitCallback: Callback | None = None) -> None:
     if self.alive or self.isLogging:
         logger.warning('itchat has already logged in.')
         return
@@ -46,7 +54,7 @@ def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
         push = False
         if uuid:
             qrStorage = io.BytesIO()
-            if hasattr(qrCallback, '__call__'):
+            if callable(qrCallback):
                 qrCallback(uuid=uuid, status='201', qrcode=b'')
         else:
             logger.info('Getting uuid of QR code.')
@@ -59,7 +67,7 @@ def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
         isLoggedIn = False
         while not isLoggedIn:
             status = self.check_login()
-            if hasattr(qrCallback, '__call__'):
+            if callable(qrCallback):
                 qrCallback(uuid=self.uuid, status=status, qrcode=qrStorage.getvalue())
             if status == '200':
                 isLoggedIn = True
@@ -81,7 +89,7 @@ def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
     self.show_mobile_login()
     self.get_contact(True)
     self.verify_login()
-    if hasattr(loginCallback, '__call__'):
+    if callable(loginCallback):
         r = loginCallback()
     else:
         utils.clear_screen()
@@ -92,7 +100,7 @@ def login(self, enableCmdQR: bool | int = False, picDir=None, qrCallback=None,
     self.isLogging = False
 
 
-def verify_login(self) -> None:
+def verify_login(self: Core) -> None:
     try:
         msg_list, contact_list = self.get_msg()
     except:
@@ -109,7 +117,7 @@ def verify_login(self) -> None:
         raise Exception('server refused, loading login status failed.')
 
 
-def push_login(core):
+def push_login(core: Core) -> str | Literal[False]:
     cookiesDict = core.s.cookies.get_dict()
     if 'wxuin' in cookiesDict:
         url = '%s/cgi-bin/mmwebwx-bin/webwxpushloginurl?uin=%s' % (
@@ -128,7 +136,7 @@ def push_login(core):
     return False
 
 
-def get_QRuuid(self):
+def get_QRuuid(self: Core) -> str | None:
     url = '%s/jslogin' % config.BASE_URL
     params = {
         'appid': 'wx782c26e4c19acffb',
@@ -142,13 +150,14 @@ def get_QRuuid(self):
         return self.uuid
 
 
-def get_QR(self, uuid=None, enableCmdQR: bool | int = False, picDir=None, qrCallback=None) -> io.BytesIO:
-    uuid = uuid or self.uuid
+def get_QR(self: Core, uuid: str | None = None, enableCmdQR: bool | int = False, picDir: str | None = None,
+           qrCallback: QrCallback | None = None) -> io.BytesIO:
+    uuid = cast(str, uuid or self.uuid)
     picDir = picDir or config.DEFAULT_QR
     qrStorage = io.BytesIO()
     qrCode = QRCode('https://login.weixin.qq.com/l/' + uuid)
     qrCode.png(qrStorage, scale=10)
-    if hasattr(qrCallback, '__call__'):
+    if callable(qrCallback):
         qrCallback(uuid=uuid, status='0', qrcode=qrStorage.getvalue())
     else:
         with open(picDir, 'wb') as f:
@@ -160,7 +169,7 @@ def get_QR(self, uuid=None, enableCmdQR: bool | int = False, picDir=None, qrCall
     return qrStorage
 
 
-def check_login(self, uuid=None):
+def check_login(self: Core, uuid: str | None = None) -> str:
     uuid = uuid or self.uuid
     url = '%s/cgi-bin/mmwebwx-bin/login' % config.BASE_URL
     localTime = int(time.time())
@@ -181,14 +190,14 @@ def check_login(self, uuid=None):
         return '400'
 
 
-def process_login_info(core, loginContent) -> bool:
+def process_login_info(core: Core, loginContent: str) -> bool:
     """ when finish login (scanning qrcode)
      * syncUrl and fileUploadingUrl will be fetched
      * deviceid and msgid will be generated
      * skey, wxsid, wxuin, pass_ticket will be fetched
     """
     regx = r'window.redirect_uri="(\S+)";'
-    core.loginInfo['url'] = re.search(regx, loginContent).group(1)
+    core.loginInfo['url'] = cast('re.Match[str]', re.search(regx, loginContent)).group(1)
     headers = {'User-Agent': core.user_agent}
     r = core.s.get(core.loginInfo['url'], headers=headers, allow_redirects=False)
     core.loginInfo['url'] = core.loginInfo['url'][:core.loginInfo['url'].rfind('/')]
@@ -207,7 +216,8 @@ def process_login_info(core, loginContent) -> bool:
         core.loginInfo['fileUrl'] = core.loginInfo['syncUrl'] = core.loginInfo['url']
     core.loginInfo['deviceid'] = 'e' + repr(random.random())[2:17]
     core.loginInfo['logintime'] = int(time.time() * 1e3)
-    core.loginInfo['BaseRequest'] = {}
+    baseRequest: dict[str, str] = {}
+    core.loginInfo['BaseRequest'] = baseRequest
     cookies = core.s.cookies.get_dict()
     if not cookies.get('wxsid'):
         answer = r.content.decode('utf-8', 'replace')
@@ -215,7 +225,8 @@ def process_login_info(core, loginContent) -> bool:
         raise RuntimeError(unescape(reason.group(1)) if reason else 'login refused without a reason')
 
     # UOS PATCH By luvletter2333, Sun Feb 28 10:00 PM
-    for node in xml.dom.minidom.parseString(r.text).documentElement.childNodes:
+    # Any: the types of minidom do not tell that the children looked at hold a text.
+    for node in cast(Any, xml.dom.minidom.parseString(r.text).documentElement).childNodes:
         # if node.nodeName == 'skey':
         #     core.loginInfo['skey'] = core.loginInfo['BaseRequest']['Skey'] = node.childNodes[0].data
         if node.nodeName == 'wxsid':
@@ -235,7 +246,7 @@ def process_login_info(core, loginContent) -> bool:
     return True
 
 
-def web_init(self):
+def web_init(self: Core) -> dict[str, Any]:
     url = '%s/webwxinit' % self.loginInfo['url']
     params = {
         'r': int(-time.time() / 1579),
@@ -261,7 +272,8 @@ def web_init(self):
     self.storageClass.nickName = dic['User']['NickName']
     # deal with contact list returned when init
     contactList = dic.get('ContactList', [])
-    chatroomList, otherList = [], []
+    chatroomList: list[dict[str, Any]] = []
+    otherList: list[dict[str, Any]] = []
     for m in contactList:
         if m['Sex'] != 0:
             otherList.append(m)
@@ -278,7 +290,7 @@ def web_init(self):
     return dic
 
 
-def show_mobile_login(self) -> ReturnValue:
+def show_mobile_login(self: Core) -> ReturnValue:
     url = '%s/webwxstatusnotify?lang=zh_CN&pass_ticket=%s' % (
         self.loginInfo['url'], self.loginInfo['pass_ticket'])
     data = {
@@ -294,7 +306,8 @@ def show_mobile_login(self) -> ReturnValue:
     return ReturnValue(rawResponse=r)
 
 
-def start_receiving(self, exitCallback=None, getReceivingFnOnly: bool = False):
+def start_receiving(self: Core, exitCallback: Callback | None = None,
+                    getReceivingFnOnly: bool = False) -> Callable[[], None] | None:
     self.alive = True
 
     def maintain_loop() -> None:
@@ -316,7 +329,8 @@ def start_receiving(self, exitCallback=None, getReceivingFnOnly: bool = False):
                         break
                     msgList, contactList = self.get_msg()
                     if contactList:
-                        chatroomList, otherList = [], []
+                        chatroomList: list[dict[str, Any]] = []
+                        otherList: list[dict[str, Any]] = []
                         for contact in contactList:
                             if '@@' in contact['UserName']:
                                 chatroomList.append(contact)
@@ -361,7 +375,7 @@ def start_receiving(self, exitCallback=None, getReceivingFnOnly: bool = False):
             self.logout()
         except Exception as e:
             logger.warning('Error during logout: %s', e)
-        if hasattr(exitCallback, '__call__'):
+        if callable(exitCallback):
             exitCallback()
         else:
             logger.info('LOG OUT!')
@@ -370,11 +384,11 @@ def start_receiving(self, exitCallback=None, getReceivingFnOnly: bool = False):
         return maintain_loop
     else:
         maintainThread = threading.Thread(target=maintain_loop, name="itchat polling thread (maintain_loop)")
-        maintainThread.setDaemon(True)
+        maintainThread.daemon = True
         maintainThread.start()
 
 
-def sync_check(self):
+def sync_check(self: Core) -> str | None:
     url = '%s/synccheck' % self.loginInfo.get('syncUrl', self.loginInfo['url'])
     params = {
         'r': int(time.time() * 1000),
@@ -409,7 +423,7 @@ def sync_check(self):
     return pm.group(2)
 
 
-def get_msg(self):
+def get_msg(self: Core) -> tuple[list[dict[str, Any]], list[dict[str, Any]]] | tuple[None, None]:
     url = '%s/webwxsync?sid=%s&skey=%s&pass_ticket=%s' % (
         self.loginInfo['url'], self.loginInfo['wxsid'],
         self.loginInfo['skey'], self.loginInfo['pass_ticket'])
@@ -429,7 +443,7 @@ def get_msg(self):
     return dic['AddMsgList'], dic['ModContactList']
 
 
-def logout(self) -> ReturnValue:
+def logout(self: Core) -> ReturnValue:
     if self.alive:
         url = '%s/webwxlogout' % self.loginInfo['url']
         params = {

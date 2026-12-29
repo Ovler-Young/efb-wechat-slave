@@ -71,6 +71,7 @@ include = ["efb_wechat_slave*"]
 efb_wechat_slave = ["locale/*/LC_MESSAGES/*.mo"]
 
 [tool.pyrefly]
+preset = "strict"
 project-includes = ["efb_wechat_slave", "tests"]
 search-path = [".", "tests"]  # tests import each other
 python-version = "3.12"  # where the server is going; the code still has to run on 3.10

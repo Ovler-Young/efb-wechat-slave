@@ -12,7 +12,7 @@ from importlib.resources import files
 from json import JSONDecodeError
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO, cast
+from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO, Union, cast
 from uuid import uuid4
 
 import requests
@@ -65,10 +65,10 @@ class WeChatChannel(SlaveChannel):
     _relogin_in_progress: bool = False
     _stop_polling_event: threading.Event = threading.Event()
     # Timer of the next contact refresh; None when no refresh is scheduled.
-    _contact_refresh_timer = None
+    _contact_refresh_timer: Optional[threading.Timer] = None
     _contact_refresh_lock = threading.Lock()
     # Timer of the notice sent before the session usually ends; None when not scheduled.
-    _session_notice_timer = None
+    _session_notice_timer: Optional[threading.Timer] = None
 
     config: Dict[str, Any] = dict()
 
@@ -80,8 +80,8 @@ class WeChatChannel(SlaveChannel):
                              str(files('efb_wechat_slave') / 'locale'),
                              fallback=True)
 
-    _: Callable = translator.gettext
-    ngettext: Callable = translator.ngettext
+    _: Callable[[str], str] = translator.gettext
+    ngettext: Callable[[str, str, int], str] = translator.ngettext
 
     # Constants
     MAX_FILE_SIZE: int = 5 * 2 ** 20
@@ -240,7 +240,7 @@ class WeChatChannel(SlaveChannel):
                 self._stop_polling_event.wait(self.LOGIN_RETRY_INTERVAL)
         return False
 
-    def _login_qr_code(self, uuid, status, qrcode=None):
+    def _login_qr_code(self, uuid: str, status: str, qrcode: Optional[bytes] = None) -> None:
         """Show a QR code of a login and let EFB go on starting.
 
         At start, the master channel is initialized after this one, so the
@@ -275,7 +275,7 @@ class WeChatChannel(SlaveChannel):
     # Utilities
     #
 
-    def console_qr_code(self, uuid, status, qrcode=None) -> None:
+    def console_qr_code(self, uuid: str, status: Union[str, int], qrcode: Optional[bytes] = None) -> None:
         status = int(status)
         if self.qr_uuid == (uuid, status):
             return
@@ -309,7 +309,7 @@ class WeChatChannel(SlaveChannel):
                                 "https://login.weixin.qq.com/qrcode/{0}").format(uuid)
             return self.logger.log(99, qr)
 
-    def master_qr_code(self, uuid, status, qrcode=None) -> None:
+    def master_qr_code(self, uuid: str, status: Union[str, int], qrcode: Optional[bytes] = None) -> None:
         status = int(status)
         if self.qr_uuid == (uuid, status):
             return
@@ -368,7 +368,7 @@ class WeChatChannel(SlaveChannel):
                 QRCode(qr).png(file, scale=10)
                 msg.type = MsgType.Image
                 msg.path = Path(file.name)
-                msg.file = file  # type: ignore
+                msg.file = cast(BinaryIO, file)
                 msg.mime = 'image/png'
             if editing:
                 msg.edit = True
@@ -422,7 +422,7 @@ class WeChatChannel(SlaveChannel):
             raise EFBMessageError(
                 self._("WeChat is re-logging in, please retry later."))
 
-    def _retire_puid_map(self, bot) -> None:
+    def _retire_puid_map(self, bot: Optional[wxpy.Bot]) -> None:
         """Stop the chat ID mapping of a replaced session from being saved.
 
         Otherwise it would overwrite the mapping of the session that
@@ -493,7 +493,7 @@ class WeChatChannel(SlaveChannel):
             self._schedule_contact_refresh(bot, after_refresh=True)
 
     @staticmethod
-    def _login_time(bot: wxpy.Bot) -> float | None:
+    def _login_time(bot: wxpy.Bot) -> Optional[float]:
         """When the session of the bot logged in, in seconds since the epoch.
 
         Taken from the login time saved with the session, which is kept
@@ -533,7 +533,7 @@ class WeChatChannel(SlaveChannel):
         """Tell the user the session may end soon, while it is still in use."""
         if bot is not self.bot or self._stop_polling_event.is_set() or not bot.alive:
             return
-        days = int((time.time() - self._login_time(bot)) // (24 * 60 * 60))
+        days = int((time.time() - cast(float, self._login_time(bot))) // (24 * 60 * 60))
         self._notify_master(self._(
             "You have been logged in to WeChat for {days} days. WeChat has usually "
             "ended sessions after {limit} days, so you may be logged out soon. To "
@@ -851,10 +851,11 @@ class WeChatChannel(SlaveChannel):
                 wxpy.utils.wrap_user_name(uid), self.bot)
         else:
             wxpy_chat = wxpy.utils.ensure_one(self.bot.search(puid=uid))
-        f: BinaryIO = None  # type: ignore
+        f: Optional[BinaryIO] = None
         try:
-            f = tempfile.NamedTemporaryFile(suffix='.jpg')  # type: ignore
-            data = wxpy_chat.get_avatar(None)
+            f = cast(BinaryIO, tempfile.NamedTemporaryFile(suffix='.jpg'))
+            # Without a path to save to, it is the picture itself.
+            data = cast(bytes, wxpy_chat.get_avatar(None))
             if not data:
                 raise EFBOperationNotSupported()
             f.write(data)
@@ -880,7 +881,7 @@ class WeChatChannel(SlaveChannel):
                 refresh = True
             else:
                 return self._("Unknown parameter: {}.").format(param)
-        l: List[wxpy.Chat] = self.bot.chats(refresh)
+        l = self.bot.chats(refresh)
 
         msg = self._("Chat list:") + "\n"
         for i in l:
@@ -921,7 +922,7 @@ class WeChatChannel(SlaveChannel):
             else:
                 cid, alias = param
         else:
-            return self.set_alias.desc  # type: ignore
+            return self.set_alias.desc  # pyrefly: ignore[missing-attribute]  # set by @extra
 
         chats = self.bot.search(puid=cid)
 
@@ -949,7 +950,7 @@ class WeChatChannel(SlaveChannel):
         self.exit_callback()
         return self._("Done.")
 
-    def authenticate(self, qr_reload: str, first_start=False) -> None:
+    def authenticate(self, qr_reload: str, first_start: bool = False) -> None:
         if not first_start:
             # Outgoing messages are held from the moment the QR code scan
             # is confirmed (see the QR code callbacks), not from here.

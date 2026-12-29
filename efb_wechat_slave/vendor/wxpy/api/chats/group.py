@@ -1,14 +1,19 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import logging
-
-from typing import List
+from collections.abc import Iterable, Iterator, Sequence
+from typing import TYPE_CHECKING, Any, cast
 
 from ...utils import ensure_list, get_user_name, handle_response, wrap_user_name
 from .chat import Chat
 from .chats import Chats
 from .member import Member
+
+if TYPE_CHECKING:
+    from ....itchat.returnvalues import ReturnValue
+    from ...utils.misc import UserLike
+    from ..bot import Bot
 
 logger = logging.getLogger(__name__)
 
@@ -18,16 +23,16 @@ class Group(Chat):
     群聊对象
     """
 
-    def __init__(self, raw, bot) -> None:
+    def __init__(self, raw: dict[str, Any], bot: Bot) -> None:
         super(Group, self).__init__(raw, bot)
 
-    def raw_member_list(self, update: bool = False):
+    def raw_member_list(self, update: bool = False) -> list[dict[str, Any]]:
         if update:
             self.update_group()
         return self.raw.get('MemberList', list())
 
     @property
-    def members(self) -> 'Chats[Member]':
+    def members(self) -> Chats[Member]:
         """
         群聊的成员列表
         """
@@ -39,14 +44,14 @@ class Group(Chat):
         return ret
 
     @property
-    def nick_name(self) -> str:
+    def nick_name(self) -> str | None:
         """
         该聊天对象的昵称 (好友、群员的昵称，或群名称)
         """
         if super(Group, self).nick_name:
             return super(Group, self).nick_name
         elif self.members:
-            names = sorted(i.nick_name for i in self.members)
+            names = sorted(cast(str, i.nick_name) for i in self.members)
             name = ", ".join(names)
             if len(names) > 5:
                 name += f"..."
@@ -54,20 +59,20 @@ class Group(Chat):
         else:
             return self.puid
 
-    def __contains__(self, user) -> Member | None:
+    def __contains__(self, user: UserLike) -> Member | None:
         user_name = get_user_name(user)
         for member in self.members:
             if member.user_name == user_name:
                 return member
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[Member]:
         for member in self.members:
             yield member
 
     def __len__(self) -> int:
         return len(self.members)
 
-    def search(self, keywords=None, **attributes):
+    def search(self, keywords: str | Iterable[str] | None = None, **attributes: object) -> Chats[Member]:
         """
         在群聊中搜索成员
 
@@ -97,7 +102,7 @@ class Group(Chat):
             return self.members[0]
 
     @property
-    def is_owner(self):
+    def is_owner(self) -> bool:
         """
         判断所属 bot 是否为群管理员
         """
@@ -123,13 +128,13 @@ class Group(Chat):
         # logger.info('updating {} (members_details={})'.format(self, members_details))
 
         @handle_response()
-        def do():
-            return self.bot.core.update_chatroom(self.user_name, members_details)
+        def do() -> dict[str, Any]:
+            return cast('dict[str, Any]', self.bot.core.update_chatroom(self.user_name, members_details))
 
         super(Group, self).__init__(do(), self.bot)
 
     @handle_response()
-    def add_members(self, users, use_invitation: bool = False):
+    def add_members(self, users: UserLike | Sequence[UserLike], use_invitation: bool = False) -> ReturnValue:
         """
         向群聊中加入用户
 
@@ -146,7 +151,7 @@ class Group(Chat):
         )
 
     @handle_response()
-    def remove_members(self, members):
+    def remove_members(self, members: UserLike | Sequence[UserLike]) -> ReturnValue:
         """
         从群聊中移除用户
 
@@ -160,7 +165,7 @@ class Group(Chat):
             ensure_list(wrap_user_name(members))
         )
 
-    def rename_group(self, name):
+    def rename_group(self, name: str) -> ReturnValue:
         """
         修改群聊名称
 
@@ -174,7 +179,7 @@ class Group(Chat):
         for ecd in encodings:
             for length in range(32, 24, -1):
                 try:
-                    name = bytes(name.encode(ecd))[:length].decode(ecd)
+                    name = name.encode(ecd)[:length].decode(ecd)
                 except (UnicodeEncodeError, UnicodeDecodeError):
                     continue
                 else:
@@ -184,7 +189,7 @@ class Group(Chat):
                 break
 
         @handle_response()
-        def do():
+        def do() -> ReturnValue:
             logger.info('renaming group: {} => {}'.format(self.name, name))
             return self.bot.core.set_chatroom_name(get_user_name(self), name)
 

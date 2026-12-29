@@ -1,7 +1,7 @@
 # coding: utf-8
 
 import logging
-from typing import Optional, List, TYPE_CHECKING, Dict, Any, Tuple
+from typing import Optional, List, TYPE_CHECKING, Dict, Any, Tuple, cast
 from uuid import uuid4
 
 from ehforwarderbot import Chat
@@ -36,7 +36,7 @@ class ChatManager:
             name=self._("Chat Missing")
         )
 
-        self.efb_chat_objs: Dict[str, Chat] = {}
+        self.efb_chat_objs: Dict[Optional[str], Chat] = {}
         # Cached Chat objects. Key: tuple(chat PUID, group PUID or None)
 
         # Load system chats
@@ -114,7 +114,7 @@ class ChatManager:
                 for member in chat.members:
                     if member.puid in missing_puids:
                         member_name, member_alias = self.get_name_alias(member)
-                        efb_chat.add_member(name=member_name, alias=member_alias, uid=member.puid,
+                        efb_chat.add_member(name=member_name, alias=member_alias, uid=ChatID(cast(str, member.puid)),
                                             vendor_specific={'is_mp': False})
         elif chat == chat.bot.self:
             efb_chat = PrivateChat(channel=self.channel, uid=chat_id, name=chat_name,
@@ -126,7 +126,7 @@ class ChatManager:
                 if i.user_name == self.bot.self.user_name:
                     continue
                 member_name, member_alias = self.get_name_alias(i)
-                efb_chat.add_member(name=member_name, alias=member_alias, uid=i.puid, vendor_specific={'is_mp': False})
+                efb_chat.add_member(name=member_name, alias=member_alias, uid=ChatID(cast(str, i.puid)), vendor_specific={'is_mp': False})
         elif isinstance(chat, wxpy.MP):
             efb_chat = PrivateChat(channel=self.channel, uid=chat_id, name=chat_name,
                                    alias=chat_alias, vendor_specific={'is_mp': True})

@@ -1,7 +1,12 @@
+# pyrefly: ignore-errors[method-assign]
+# load_hotreload puts these functions in place of Core's stubs. Their types are still compared.
+from __future__ import annotations
+
 import pickle
 import os
 import logging
 import secrets
+from typing import TYPE_CHECKING
 
 import requests
 
@@ -11,15 +16,18 @@ from ..storage import templates
 from .contact import update_local_chatrooms, update_local_friends
 from .messages import produce_msg
 
+if TYPE_CHECKING:
+    from ..core import Callback, Core
+
 logger = logging.getLogger('itchat')
 
 
-def load_hotreload(core) -> None:
+def load_hotreload(core: type[Core]) -> None:
     core.dump_login_status = dump_login_status
     core.load_login_status = load_login_status
 
 
-def dump_login_status(self, fileDir=None) -> None:
+def dump_login_status(self: Core, fileDir: str | None = None) -> None:
     fileDir = fileDir or self.hotReloadDir
     status = {
         'version': VERSION,
@@ -46,12 +54,12 @@ def dump_login_status(self, fileDir=None) -> None:
     logger.debug('Dump login status for hot reload successfully.')
 
 
-def load_login_status(self, fileDir,
-                      loginCallback=None, exitCallback=None, recur: bool = False):
+def load_login_status(self: Core, fileDir: str, loginCallback: Callback | None = None,
+                      exitCallback: Callback | None = None, recur: bool = False) -> ReturnValue:
     try:
         with open(fileDir, 'rb') as f:
             j = pickle.load(f)
-    except (ImportError, ModuleNotFoundError) as e:
+    except ImportError as e:
         # Mitigate the pickling issue of migrating itchat to ews.vendor.itchat
         if recur:
             raise e
@@ -110,14 +118,14 @@ def load_login_status(self, fileDir,
             for msg in msg_list: self.msgList.put(msg)
         self.start_receiving(exitCallback)
         logger.debug('loading login status succeeded.')
-        if hasattr(loginCallback, '__call__'):
+        if callable(loginCallback):
             loginCallback()
         return ReturnValue({'BaseResponse': {
             'ErrMsg': 'loading login status succeeded.',
             'Ret': 0, }})
 
 
-def load_last_login_status(session, cookiesDict) -> None:
+def load_last_login_status(session: requests.Session, cookiesDict: dict[str, str]) -> None:
     try:
         session.cookies = requests.utils.cookiejar_from_dict({
             'webwxuvid': cookiesDict['webwxuvid'],

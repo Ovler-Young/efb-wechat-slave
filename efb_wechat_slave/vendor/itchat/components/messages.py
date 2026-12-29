@@ -1,3 +1,7 @@
+# pyrefly: ignore-errors[method-assign]
+# load_messages puts these functions in place of Core's stubs. Their types are still compared.
+from __future__ import annotations
+
 import hashlib
 import io
 import json
@@ -9,16 +13,34 @@ import time
 from collections.abc import Callable
 from urllib.parse import quote
 from collections import OrderedDict
+from typing import IO, TYPE_CHECKING, Any, TypedDict, Union, cast
+
+import requests
 
 from .contact import update_local_uin
 from .. import config, utils
 from ..returnvalues import ReturnValue
 from ..storage import templates
 
+if TYPE_CHECKING:
+    from ..core import Core
+
 logger = logging.getLogger('itchat')
 
+# In place of a chatroom that is unknown
+NO_CHATROOM: dict[str, Any] = {}
 
-def load_messages(core) -> None:
+# Downloads into a file, or returns the content if none is given.
+DownloadFn = Callable[..., Union[ReturnValue, bytes]]
+
+
+class PreparedFile(TypedDict):
+    fileSize: int
+    fileMd5: str
+    file_: io.BytesIO
+
+
+def load_messages(core: type[Core]) -> None:
     core.send_raw_msg = send_raw_msg
     core.send_msg = send_msg
     core.upload_file = upload_file
@@ -29,13 +51,13 @@ def load_messages(core) -> None:
     core.revoke = revoke
 
 
-def get_download_fn(core, url, msgId) -> Callable[..., ReturnValue | bytes]:
+def get_download_fn(core: Core, url: str, msgId: str) -> DownloadFn:
     params = {
         'msgid': msgId,
         'skey': core.loginInfo['skey'], }
     headers = {'User-Agent': core.user_agent}
 
-    def download_fn(downloadDir=None) -> ReturnValue | bytes:
+    def download_fn(downloadDir: str | None = None) -> ReturnValue | bytes:
         r = core.s.get(url, params=params, stream=True, headers=headers, timeout=config.TIMEOUT)
         tempStorage = io.BytesIO()
         for block in r.iter_content(1024):
@@ -53,8 +75,8 @@ def get_download_fn(core, url, msgId) -> Callable[..., ReturnValue | bytes]:
     return download_fn
 
 
-def get_attachment_download_fn(core, url, params, headers) -> Callable[..., ReturnValue | bytes]:
-    def download_atta(attaDir=None) -> ReturnValue | bytes:
+def get_attachment_download_fn(core: Core, url: str, params: dict[str, Any], headers: dict[str, str]) -> DownloadFn:
+    def download_atta(attaDir: str | None = None) -> ReturnValue | bytes:
         r = core.s.get(url, params=params, stream=True, headers=headers, timeout=config.TIMEOUT)
         tempStorage = io.BytesIO()
         for block in r.iter_content(1024):
@@ -69,7 +91,7 @@ def get_attachment_download_fn(core, url, params, headers) -> Callable[..., Retu
     return download_atta
 
 
-def produce_msg(core, msgList):
+def produce_msg(core: Core, msgList: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """ for messages types
      * 40 msg, 43 videochat, 50 VOIPMSG, 52 voipnotifymsg
      * 53 webwxvoipnotifymsg, 9999 sysnotice
@@ -137,7 +159,7 @@ def produce_msg(core, msgList):
                     'userName': m['RecommendInfo']['UserName'],
                     'verifyContent': m['Ticket'],
                     'autoUpdate': m['RecommendInfo'], }, }
-            m['User'].verifyDict = msg['Text']
+            cast('templates.User', m['User']).verifyDict = msg['Text']
         elif m['MsgType'] == 42:  # name card
             msg = {
                 'Type': 'Card',
@@ -233,7 +255,7 @@ def produce_msg(core, msgList):
     return rl
 
 
-def produce_group_chat(core, msg) -> None:
+def produce_group_chat(core: Core, msg: dict[str, Any]) -> None:
     r = re.match('(@[0-9a-z]*?):<br/>(.*)$', msg['Content'])
     if r:
         actualUserName, content = r.groups()
@@ -249,19 +271,20 @@ def produce_group_chat(core, msg) -> None:
         utils.msg_formatter(msg, 'Content')
         return
     chatroom = core.storageClass.search_chatrooms(userName=chatroomUserName)
-    member = utils.search_dict_list((chatroom or {}).get(
-        'MemberList') or [], 'UserName', actualUserName)
+    member = utils.search_dict_list((chatroom or NO_CHATROOM).get(
+        'MemberList') or (), 'UserName', actualUserName)
     if member is None:
         chatroom = core.update_chatroom(chatroomUserName)
-        member = utils.search_dict_list((chatroom or {}).get(
-            'MemberList') or [], 'UserName', actualUserName)
+        member = utils.search_dict_list((chatroom or NO_CHATROOM).get(
+            'MemberList') or (), 'UserName', actualUserName)
     if member is None:
         logger.debug('chatroom member fetch failed with %s' % actualUserName)
         msg['ActualNickName'] = ''
         msg['IsAt'] = False
     else:
         msg['ActualNickName'] = member.get('DisplayName', '') or member['NickName']
-        atFlag = '@' + (chatroom['Self'].get('DisplayName', '') or core.storageClass.nickName)
+        atFlag = '@' + (cast('dict[str, Any]', chatroom)['Self'].get('DisplayName', '')
+                        or cast(str, core.storageClass.nickName))
         msg['IsAt'] = (
                 (atFlag + (u'\u2005' if u'\u2005' in msg['Content'] else ' '))
                 in msg['Content'] or msg['Content'].endswith(atFlag))
@@ -270,7 +293,7 @@ def produce_group_chat(core, msg) -> None:
     utils.msg_formatter(msg, 'Content')
 
 
-def send_raw_msg(self, msgType, content, toUserName) -> ReturnValue:
+def send_raw_msg(self: Core, msgType: int, content: str, toUserName: str | None) -> ReturnValue:
     url = '%s/webwxsendmsg' % self.loginInfo['url']
     data = {
         'BaseRequest': self.loginInfo['BaseRequest'],
@@ -289,17 +312,16 @@ def send_raw_msg(self, msgType, content, toUserName) -> ReturnValue:
     return ReturnValue(rawResponse=r)
 
 
-def send_msg(self, msg: str = 'Test Message', toUserName=None):
+def send_msg(self: Core, msg: str = 'Test Message', toUserName: str | None = None) -> ReturnValue:
     logger.debug('Request to send a text message to %s: %s' % (toUserName, msg))
     r = self.send_raw_msg(1, msg, toUserName)
     return r
 
 
-def _prepare_file(fileDir, file_=None):
-    fileDict = {}
+def _prepare_file(fileDir: str, file_: IO[bytes] | None = None) -> PreparedFile | ReturnValue:
     if file_:
         if hasattr(file_, 'read'):
-            file_ = file_.read()
+            content = file_.read()
         else:
             return ReturnValue({'BaseResponse': {
                 'ErrMsg': 'file_ param should be opened file',
@@ -310,21 +332,20 @@ def _prepare_file(fileDir, file_=None):
                 'ErrMsg': 'No file found in specific dir',
                 'Ret': -1002, }})
         with open(fileDir, 'rb') as f:
-            file_ = f.read()
-    fileDict['fileSize'] = len(file_)
-    fileDict['fileMd5'] = hashlib.md5(file_).hexdigest()
-    fileDict['file_'] = io.BytesIO(file_)
-    return fileDict
+            content = f.read()
+    return {'fileSize': len(content), 'fileMd5': hashlib.md5(content).hexdigest(), 'file_': io.BytesIO(content)}
 
 
-def upload_file(self, fileDir, isPicture: bool = False, isVideo: bool = False,
-                toUserName: str = 'filehelper', file_=None, preparedFile=None) -> ReturnValue:
+def upload_file(self: Core, fileDir: str, isPicture: bool = False, isVideo: bool = False,
+                toUserName: str = 'filehelper', file_: IO[bytes] | None = None,
+                preparedFile: PreparedFile | None = None) -> ReturnValue:
     logger.debug('Request to upload a %s: %s' % (
         'picture' if isPicture else 'video' if isVideo else 'file', fileDir))
     if not preparedFile:
-        preparedFile = _prepare_file(fileDir, file_)
-        if not preparedFile:
-            return preparedFile
+        prepared = _prepare_file(fileDir, file_)
+        if isinstance(prepared, ReturnValue):  # what went wrong
+            return prepared
+        preparedFile = prepared
     fileSize, fileMd5, file_ = \
         preparedFile['fileSize'], preparedFile['fileMd5'], preparedFile['file_']
     fileSymbol = 'pic' if isPicture else 'video' if isVideo else 'doc'
@@ -352,15 +373,15 @@ def upload_file(self, fileDir, isPicture: bool = False, isVideo: bool = False,
     return ReturnValue(rawResponse=r)
 
 
-def upload_chunk_file(core, fileDir, fileSymbol: str, fileSize,
-                      file_, chunk: int, chunks: int, uploadMediaRequest: str):
+def upload_chunk_file(core: Core, fileDir: str, fileSymbol: str, fileSize: int, file_: IO[bytes], chunk: int,
+                      chunks: int, uploadMediaRequest: str) -> requests.Response:
     url = core.loginInfo.get('fileUrl', core.loginInfo['url']) + \
           '/webwxuploadmedia?f=json'
     # save it on server
     cookiesList = {name: data for name, data in core.s.cookies.items()}
     fileType = mimetypes.guess_type(fileDir)[0] or 'application/octet-stream'
     fileName = os.path.basename(fileDir)
-    files = OrderedDict([
+    files: OrderedDict[str, Any] = OrderedDict([
         ('id', (None, 'WU_FILE_0')),
         ('name', (None, fileName)),
         ('type', (None, fileType)),
@@ -382,7 +403,8 @@ def upload_chunk_file(core, fileDir, fileSymbol: str, fileSize,
     return core.s.post(url, files=files, headers=headers, timeout=config.TIMEOUT)
 
 
-def send_file(self, fileDir, toUserName=None, mediaId=None, file_=None):
+def send_file(self: Core, fileDir: str, toUserName: str | None = None, mediaId: str | None = None,
+              file_: IO[bytes] | None = None) -> ReturnValue:
     logger.debug('Request to send a file(mediaId: %s) to %s: %s' % (
         mediaId, toUserName, fileDir))
     if hasattr(fileDir, 'read'):
@@ -392,7 +414,7 @@ def send_file(self, fileDir, toUserName=None, mediaId=None, file_=None):
     if toUserName is None:
         toUserName = self.storageClass.userName
     preparedFile = _prepare_file(fileDir, file_)
-    if not preparedFile:
+    if isinstance(preparedFile, ReturnValue):  # what went wrong
         return preparedFile
     fileSize = preparedFile['fileSize']
     if mediaId is None:
@@ -424,12 +446,13 @@ def send_file(self, fileDir, toUserName=None, mediaId=None, file_=None):
     return ReturnValue(rawResponse=r)
 
 
-def send_image(self, fileDir=None, toUserName=None, mediaId=None, file_=None):
+def send_image(self: Core, fileDir: str | None = None, toUserName: str | None = None, mediaId: str | None = None,
+               file_: IO[bytes] | None = None) -> ReturnValue:
     logger.debug('Request to send a image(mediaId: %s) to %s: %s' % (
         mediaId, toUserName, fileDir))
     if fileDir or file_:
         if hasattr(fileDir, 'read'):
-            file_, fileDir = fileDir, None
+            file_, fileDir = cast('IO[bytes]', fileDir), None
         if fileDir is None:
             fileDir = 'tmp.jpg'  # specific fileDir to send gifs
     else:
@@ -467,12 +490,13 @@ def send_image(self, fileDir=None, toUserName=None, mediaId=None, file_=None):
     return ReturnValue(rawResponse=r)
 
 
-def send_video(self, fileDir=None, toUserName=None, mediaId=None, file_=None):
+def send_video(self: Core, fileDir: str | None = None, toUserName: str | None = None, mediaId: str | None = None,
+               file_: IO[bytes] | None = None) -> ReturnValue:
     logger.debug('Request to send a video(mediaId: %s) to %s: %s' % (
         mediaId, toUserName, fileDir))
     if fileDir or file_:
         if hasattr(fileDir, 'read'):
-            file_, fileDir = fileDir, None
+            file_, fileDir = cast('IO[bytes]', fileDir), None
         if fileDir is None:
             fileDir = 'tmp.mp4'  # specific fileDir to send other formats
     else:
@@ -507,7 +531,7 @@ def send_video(self, fileDir=None, toUserName=None, mediaId=None, file_=None):
     return ReturnValue(rawResponse=r)
 
 
-def send(self, msg, toUserName=None, mediaId=None):
+def send(self: Core, msg: str, toUserName: str | None = None, mediaId: str | None = None) -> ReturnValue:
     if not msg:
         r = ReturnValue({'BaseResponse': {
             'ErrMsg': 'No message.',
@@ -534,7 +558,7 @@ def send(self, msg, toUserName=None, mediaId=None):
     return r
 
 
-def revoke(self, msgId, toUserName, localId=None) -> ReturnValue:
+def revoke(self: Core, msgId: str, toUserName: str, localId: str | None = None) -> ReturnValue:
     url = '%s/webwxrevokemsg' % self.loginInfo['url']
     data = {
         'BaseRequest': self.loginInfo['BaseRequest'],

@@ -1,5 +1,5 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
 
 import inspect
 import logging
@@ -7,19 +7,40 @@ import random
 import re
 import threading
 import weakref
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from functools import wraps
-from typing import TYPE_CHECKING
+from types import FrameType
+from typing import TYPE_CHECKING, Any, ParamSpec, Protocol, TypeVar, Union, cast, overload
 
 import requests
 
 from ..exceptions import ResponseError
 
 if TYPE_CHECKING:
-    from ..api.chats import Chat
+    from ..api.bot import Bot
+    from ..api.chats import Chat, Chats, Group, Groups
+    from ..api.messages import Message, SentMessage
+
+_C = TypeVar('_C', bound='Chat')
+_P = ParamSpec('_P')
+_R = TypeVar('_R')
+_T = TypeVar('_T')
+# Anything that names a user: the UserName, a chat object, or the raw data with a UserName.
+UserLike = Union[str, 'Chat', dict[str, Any]]
 
 
-def decode_text_from_webwx(text):
+class _ToChats(Protocol[_C]):
+    """A decorator that turns the raw data a function returns into chats."""
+
+    @overload
+    def __call__(self, func: Callable[_P, list[Any]], /) -> Callable[_P, Chats[_C]]: ...
+
+    @overload
+    def __call__(self, func: Callable[_P, object], /) -> Callable[_P, _C | Chats[_C]]: ...
+
+
+def decode_text_from_webwx(text: str) -> str:
     """
     解码从 Web 微信获得到的中文乱码
 
@@ -31,7 +52,7 @@ def decode_text_from_webwx(text):
     return text
 
 
-def check_response_body(response_body) -> None:
+def check_response_body(response_body: Any) -> None:
     """
     检查 response body: err_code 不为 0 时抛出 :class:`ResponseError` 异常
 
@@ -51,7 +72,19 @@ def check_response_body(response_body) -> None:
             raise ResponseError(err_code=err_code, err_msg=err_msg)
 
 
-def handle_response(to_class=None):
+@overload
+def handle_response(to_class: None = None) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]: ...
+
+
+@overload
+def handle_response(to_class: type[Group]) -> Callable[[Callable[_P, object]], Callable[_P, Groups]]: ...
+
+
+@overload
+def handle_response(to_class: type[_C]) -> _ToChats[_C]: ...
+
+
+def handle_response(to_class: type[Chat] | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """
     装饰器：检查从 itchat 返回的字典对象，并将其转化为指定类的实例
     若返回值不为0，会抛出 ResponseError 异常
@@ -59,9 +92,9 @@ def handle_response(to_class=None):
     :param to_class: 需转化成的类，若为None则不转换
     """
 
-    def decorator(func):
+    def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(func)
-        def wrapped(*args, **kwargs):
+        def wrapped(*args: Any, **kwargs: Any) -> Any:
             ret = func(*args, **kwargs)
 
             if ret is None:
@@ -73,7 +106,7 @@ def handle_response(to_class=None):
                 if args:
                     self = args[0]
                 else:
-                    self = inspect.currentframe().f_back.f_locals.get('self')
+                    self = cast(FrameType, cast(FrameType, inspect.currentframe()).f_back).f_locals.get('self')
 
                 from ..api.bot import Bot
                 if isinstance(self, Bot):
@@ -103,7 +136,15 @@ def handle_response(to_class=None):
     return decorator
 
 
-def ensure_list(x, except_false: bool = True):
+@overload
+def ensure_list(x: None, except_false: bool = True) -> None: ...
+
+
+@overload
+def ensure_list(x: _T | Sequence[_T], except_false: bool = True) -> Sequence[_T]: ...
+
+
+def ensure_list(x: Any, except_false: bool = True) -> Any:
     """
     若传入的对象不为列表，则转化为列表
 
@@ -118,7 +159,7 @@ def ensure_list(x, except_false: bool = True):
     return [x]
 
 
-def prepare_keywords(keywords):
+def prepare_keywords(keywords: str | Iterable[str] | None) -> Iterable[str]:
     """
     准备关键词
     """
@@ -131,7 +172,7 @@ def prepare_keywords(keywords):
     return map(lambda x: x.lower(), keywords)
 
 
-def match_attributes(obj, **attributes) -> bool:
+def match_attributes(obj: Chat, **attributes: object) -> bool:
     """
     判断对象是否匹配输入的属性条件
 
@@ -148,7 +189,7 @@ def match_attributes(obj, **attributes) -> bool:
     return True
 
 
-def match_name(chat, keywords) -> bool:
+def match_name(chat: Chat, keywords: str | Iterable[str] | None) -> bool:
     """
     判断一个 Chat 对象的名称是否包含了所有的关键词 (不区分大小写)
 
@@ -167,7 +208,16 @@ def match_name(chat, keywords) -> bool:
     return True
 
 
-def smart_map(func, i, *args, **kwargs):
+@overload
+def smart_map(func: Callable[..., _R], i: list[Any] | tuple[Any, ...] | set[Any], *args: Any,
+              **kwargs: Any) -> list[_R]: ...
+
+
+@overload
+def smart_map(func: Callable[..., _R], i: object, *args: Any, **kwargs: Any) -> _R | list[_R]: ...
+
+
+def smart_map(func: Callable[..., _R], i: Any, *args: Any, **kwargs: Any) -> _R | list[_R]:
     """
     将单个对象或列表中的每个项传入给定的函数，并返回单个结果或列表结果，类似于 map 函数
 
@@ -183,7 +233,15 @@ def smart_map(func, i, *args, **kwargs):
         return func(i, *args, **kwargs)
 
 
-def wrap_user_name(user_or_users):
+@overload
+def wrap_user_name(user_or_users: UserLike) -> dict[str, Any]: ...
+
+
+@overload
+def wrap_user_name(user_or_users: Sequence[UserLike]) -> list[dict[str, Any]]: ...
+
+
+def wrap_user_name(user_or_users: UserLike | Sequence[UserLike]) -> dict[str, Any] | list[dict[str, Any]]:
     """
     确保将用户转化为带有 UserName 键的用户字典
 
@@ -193,7 +251,7 @@ def wrap_user_name(user_or_users):
 
     from ..api.chats import Chat
 
-    def wrap_one(x):
+    def wrap_one(x: UserLike) -> dict[str, Any]:
         if isinstance(x, dict):
             return x
         elif isinstance(x, Chat):
@@ -206,7 +264,15 @@ def wrap_user_name(user_or_users):
     return smart_map(wrap_one, user_or_users)
 
 
-def get_user_name(user_or_users):
+@overload
+def get_user_name(user_or_users: UserLike) -> str: ...
+
+
+@overload
+def get_user_name(user_or_users: Sequence[UserLike]) -> list[str]: ...
+
+
+def get_user_name(user_or_users: UserLike | Sequence[UserLike]) -> str | list[str]:
     """
     确保将用户转化为 user_name 字串
 
@@ -216,7 +282,7 @@ def get_user_name(user_or_users):
 
     from ..api.chats import Chat
 
-    def get_one(x):
+    def get_one(x: UserLike) -> str:
         if isinstance(x, Chat):
             return x.user_name
         elif isinstance(x, dict):
@@ -229,7 +295,7 @@ def get_user_name(user_or_users):
     return smart_map(get_one, user_or_users)
 
 
-def get_receiver(receiver=None) -> 'Chat':
+def get_receiver(receiver: Chat | Bot | str | bool | None = None) -> Chat:
     """
     获得作为接收者的聊天对象
 
@@ -254,7 +320,8 @@ def get_receiver(receiver=None) -> 'Chat':
         raise TypeError('expected Chat, Bot, str, True or None')
 
 
-def enhance_webwx_request(bot, sync_check_timeout: tuple[float, float] = (10, 30), webwx_sync_timeout: tuple[float, float] = (10, 20)) -> None:
+def enhance_webwx_request(bot: Bot, sync_check_timeout: tuple[float, float] = (10, 30),
+                          webwx_sync_timeout: tuple[float, float] = (10, 20)) -> None:
     """
     针对 Web 微信增强机器人的网络请求
 
@@ -274,7 +341,7 @@ def enhance_webwx_request(bot, sync_check_timeout: tuple[float, float] = (10, 30
                      '&pass_ticket={li[pass_ticket]}'.format(li=login_info)
 
     # noinspection PyProtectedMember
-    def customized_request(method, url, **kwargs) -> requests.Response:
+    def customized_request(method: str, url: str, **kwargs: Any) -> requests.Response:
         """
         根据 请求方法 和 url 灵活调整各种参数
         """
@@ -297,32 +364,33 @@ def enhance_webwx_request(bot, sync_check_timeout: tuple[float, float] = (10, 30
 
         return requests.Session.request(session, method, url, **kwargs)
 
+    # pyrefly: ignore[method-assign, bad-assignment]  # requests calls it with method and url, and names for the rest
     session.request = customized_request
 
 
-def repr_message(msg):
+def repr_message(msg: Message | SentMessage) -> str:
     """
     用于 Message 和 SentMessage 对象的 __repr__ 和 __unicode__
     """
 
     from ..api.chats import Group
 
-    text = (str(msg.text or '')).replace('\n', ' ↩ ')
+    text = (msg.text or '').replace('\n', ' ↩ ')
     text += ' ' if text else ''
 
     if msg.sender == msg.bot.self:
-        ret = '↪ {self.receiver.name}'
+        ret = '↪ {msg.receiver.name}'
     elif isinstance(msg.chat, Group) and msg.member != msg.receiver:
-        ret = '{self.sender.name} › {self.member.name}'
+        ret = '{msg.sender.name} › {msg.member.name}'
     else:
-        ret = '{self.sender.name}'
+        ret = '{msg.sender.name}'
 
-    ret += ' : {text}({self.type})'
+    ret += ' : {text}({msg.type})'
 
-    return ret.format(self=msg, text=text)
+    return ret.format(msg=msg, text=text)
 
 
-def get_text_without_at_bot(msg):
+def get_text_without_at_bot(msg: Message) -> str:
     """
     获得 Message 对象中的消息内容，并清理 @ 机器人的部分
 
@@ -333,16 +401,17 @@ def get_text_without_at_bot(msg):
 
     from ..api.chats import Group
 
-    text = msg.text
+    text = cast(str, msg.text)
 
     if isinstance(msg.chat, Group):
-        name = msg.chat.self.name
+        name = cast(str, msg.chat.self.name)
         text = re.sub(r'\s*@' + re.escape(name) + r'\u2005?\s*', '', text)
 
     return text
 
 
-def start_new_thread(target, args=(), kwargs=None, daemon=True, use_caller_name=False) -> threading.Thread:
+def start_new_thread(target: Callable[..., object], args: Iterable[Any] = (), kwargs: Mapping[str, Any] | None = None,
+                     daemon: bool = True, use_caller_name: bool = False) -> threading.Thread:
     """
     启动一个新的进程，需要时自动为进程命名，并返回这个线程
 
@@ -364,7 +433,7 @@ def start_new_thread(target, args=(), kwargs=None, daemon=True, use_caller_name=
 
     logging.getLogger(
         # 使用外层的 logger
-        inspect.currentframe().f_back.f_globals.get('__name__')
+        cast(FrameType, cast(FrameType, inspect.currentframe()).f_back).f_globals.get('__name__')
     ).debug('new thread: {}'.format(name))
     _thread = threading.Thread(
         target=target, args=args, kwargs=kwargs,

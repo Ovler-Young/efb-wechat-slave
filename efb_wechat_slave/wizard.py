@@ -1,6 +1,7 @@
 from gettext import translation
 from importlib.resources import files
 from io import StringIO
+from typing import Any, Dict, List, Optional, Tuple
 
 import cjkwrap
 from bullet import YesNo, Numbers, Bullet, Check
@@ -26,9 +27,9 @@ ngettext = translator.ngettext
 
 
 class DataModel:
-    data: dict
+    data: Dict[str, Any]
 
-    def __init__(self, profile: str, instance_id: str) -> None:
+    def __init__(self, profile: str, instance_id: Optional[str]) -> None:
         coordinator.profile = profile
         self.profile = profile
         self.instance_id = instance_id
@@ -64,7 +65,8 @@ class DataModel:
             self.yaml.dump(self.data, f)
 
 
-flags_settings = {
+# Name: default, kind of value, choices, description
+flags_settings: Dict[str, Tuple[Any, str, Optional[List[str]], str]] = {
     "refresh_friends":
         (False, 'bool', None,
          _('Force refresh the entire chat list every time when queried.'
@@ -176,8 +178,8 @@ def setup_experimental_flags(data: DataModel) -> None:
                 .launch(default=default)
             data.data['flags'][key] = ans
         elif cat == 'choices':
+            assert isinstance(params, list)
             try:
-                assert isinstance(params, list)
                 default = params.index(default)
             except ValueError:
                 default = 0
@@ -208,7 +210,7 @@ def setup_experimental_flags(data: DataModel) -> None:
     print(_("OK"))
 
 
-def wizard(profile, instance_id) -> None:
+def wizard(profile: str, instance_id: Optional[str]) -> None:
     data = DataModel(profile, instance_id)
 
     print_wrapped(_(

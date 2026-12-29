@@ -1,8 +1,12 @@
 # coding: utf-8
-from __future__ import unicode_literals
+from __future__ import annotations
+
+from typing import TypeVar
+
+_T = TypeVar('_T')
 
 
-def ensure_one(found):
+def ensure_one(found: list[_T]) -> _T:
     """
     确保列表中仅有一个项，并返回这个项，否则抛出 `ValueError` 异常
 
