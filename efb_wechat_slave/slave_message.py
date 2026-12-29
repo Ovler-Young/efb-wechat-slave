@@ -412,7 +412,7 @@ class SlaveMessageManager:
                             url: Optional[str], suffix: str = "") -> Message:
 
         # A title is shown as one link, so the addresses inside it are listed below it.
-        title, links = self.without_link_tags(title)
+        title, links = self.without_link_tags(title or "")  # None for an empty <title/>
         if links:
             description = "\n".join([description, *links] if description else links)
         if url:
