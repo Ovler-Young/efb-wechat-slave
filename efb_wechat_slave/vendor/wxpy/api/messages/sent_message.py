@@ -3,7 +3,6 @@ from __future__ import unicode_literals
 
 import logging
 
-from ...compatible.utils import force_encoded_string_output
 from ...utils import repr_message
 
 logger = logging.getLogger(__name__)
@@ -54,7 +53,6 @@ class SentMessage(object):
     def __hash__(self):
         return hash((SentMessage, self.id))
 
-    @force_encoded_string_output
     def __repr__(self):
         return repr_message(self)
 

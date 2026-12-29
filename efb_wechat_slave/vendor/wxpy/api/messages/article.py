@@ -1,7 +1,6 @@
 # coding: utf-8
 from __future__ import unicode_literals
 
-from ...compatible.utils import force_encoded_string_output
 
 
 class Article(object):
@@ -19,7 +18,6 @@ class Article(object):
         # 封面图片 URL
         self.cover = None
 
-    @force_encoded_string_output
     def __repr__(self):
         return self.__unicode__()
 

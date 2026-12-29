@@ -4,7 +4,6 @@ from __future__ import unicode_literals
 import logging
 import weakref
 
-from ...compatible.utils import force_encoded_string_output
 from ...utils import ensure_list
 
 logger = logging.getLogger(__name__)
@@ -46,7 +45,6 @@ class MessageConfig(object):
         self._enabled = boolean
         logger.info(self)
 
-    @force_encoded_string_output
     def __repr__(self):
         return '<{}: {}: {} ({}{})>'.format(
             self.__class__.__name__,

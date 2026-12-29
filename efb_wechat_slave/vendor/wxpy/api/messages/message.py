@@ -1,6 +1,7 @@
 # coding: utf-8
 from __future__ import unicode_literals
 
+import html
 import logging
 import os
 import tempfile
@@ -10,21 +11,10 @@ from datetime import datetime
 from typing import Union, Optional
 from xml.etree import ElementTree as ETree
 
-try:
-    import html
-except ImportError:
-    # Python 2.6-2.7
-    # noinspection PyUnresolvedReferences,PyUnresolvedReferences,PyCompatibility
-    from HTMLParser import HTMLParser
-
-    html = HTMLParser()
-
 from ...api.chats import Chat, Group, Member, User
-from ...compatible.utils import force_encoded_string_output
 from ...utils import wrap_user_name, repr_message
 from .article import Article
 from ..consts import ATTACHMENT, CARD, FRIENDS, MAP, PICTURE, RECORDING, SHARING, TEXT, VIDEO, NOTE, STICKER
-from ...compatible import *
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +43,6 @@ class Message(object):
     def __hash__(self):
         return hash((Message, self.id))
 
-    @force_encoded_string_output
     def __repr__(self):
         return repr_message(self)
 

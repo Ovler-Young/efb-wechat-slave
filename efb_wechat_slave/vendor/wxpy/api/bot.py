@@ -17,8 +17,6 @@ from ... import itchat
 from ..api.chats import Chat, Chats, Friend, Group, MP, User
 from ..api.consts import SYSTEM
 from ..api.messages import Message, MessageConfig, Registered
-from ..compatible import PY2
-from ..compatible.utils import force_encoded_string_output
 from ..utils import PuidMap
 from ..utils import enhance_webwx_request, ensure_list, get_user_name, handle_response, \
     start_new_thread, wrap_user_name
@@ -103,18 +101,13 @@ class Bot(object):
         self.is_listening = False
         self.listening_thread = None
 
-        if PY2:
-            from ..compatible.utils import TemporaryDirectory
-            self.temp_dir = TemporaryDirectory(prefix='wxpy_')
-        else:
-            self.temp_dir = tempfile.TemporaryDirectory(prefix='wxpy_')
+        self.temp_dir = tempfile.TemporaryDirectory(prefix='wxpy_')
 
         if start_immediately:
             self.start()
 
         # atexit.register(self.cleanup)
 
-    @force_encoded_string_output
     def __repr__(self):
         return '<{}: {}>'.format(self.__class__.__name__, self.self.name)
 

@@ -8,8 +8,6 @@ import time
 from functools import partial, wraps
 
 from ...api.consts import ATTACHMENT, PICTURE, TEXT, VIDEO
-from ...compatible import *
-from ...compatible.utils import force_encoded_string_output
 from ...utils import handle_response, PuidMap
 
 logger = logging.getLogger(__name__)
@@ -376,7 +374,6 @@ class Chat(object):
         """
         return self.raw.get('UserName')
 
-    @force_encoded_string_output
     def __repr__(self):
         return '<{}: {}>'.format(self.__class__.__name__, self.name)
 

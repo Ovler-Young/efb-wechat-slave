@@ -8,7 +8,6 @@ from collections import Counter
 from typing import List, TYPE_CHECKING, TypeVar
 
 from ...utils import match_attributes, match_name
-from ...compatible import *
 
 if TYPE_CHECKING:
     from ..chats.chat import Chat

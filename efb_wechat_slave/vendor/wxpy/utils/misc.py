@@ -12,11 +12,7 @@ from functools import wraps
 
 import requests
 
-from ..compatible import PY2
 from ..exceptions import ResponseError
-
-if PY2:
-    from future.builtins import str
 
 
 def decode_text_from_webwx(text):
@@ -201,10 +197,6 @@ def wrap_user_name(user_or_users):
         elif isinstance(x, str):
             return {'UserName': user_or_users}
         else:
-            if PY2:
-                # noinspection PyUnresolvedReferences
-                if isinstance(x, unicode):
-                    return {'UserName': user_or_users}
             raise TypeError('Unsupported type: {}'.format(type(x)))
 
     return smart_map(wrap_one, user_or_users)
@@ -228,10 +220,6 @@ def get_user_name(user_or_users):
         elif isinstance(x, str):
             return x
         else:
-            if PY2:
-                # noinspection PyUnresolvedReferences
-                if isinstance(x, unicode):
-                    return x
             raise TypeError('Unsupported type: {}'.format(type(x)))
 
     return smart_map(get_one, user_or_users)
@@ -374,16 +362,10 @@ def start_new_thread(target, args=(), kwargs=None, daemon=True, use_caller_name=
         # 使用外层的 logger
         inspect.currentframe().f_back.f_globals.get('__name__')
     ).debug('new thread: {}'.format(name))
-    if PY2:
-        _thread = threading.Thread(
-            target=target, args=args, kwargs=kwargs,
-            name=name)
-        _thread.setDaemon(daemon)
-    else:
-        _thread = threading.Thread(
-            target=target, args=args, kwargs=kwargs,
-            name=name, daemon=daemon
-        )
+    _thread = threading.Thread(
+        target=target, args=args, kwargs=kwargs,
+        name=name, daemon=daemon
+    )
     _thread.start()
 
     return _thread
