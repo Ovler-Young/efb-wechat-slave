@@ -1,33 +1,40 @@
+import socket
 import threading
+from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import StreamRequestHandler
 from unittest.mock import Mock
 
 import pytest
 import requests
+from curl_cffi import CurlECode
+from curl_cffi import requests as curl
 from ehforwarderbot import MsgType, coordinator
 from test_cleanup_dump import make_bot
 
 from efb_wechat_slave import WeChatChannel, slave_message
 from efb_wechat_slave.chats import ChatManager
 from efb_wechat_slave.slave_message import SlaveMessageManager
-from efb_wechat_slave.vendor import wxpy
-from efb_wechat_slave.vendor.itchat import config
+from efb_wechat_slave.vendor import itchat, wxpy
+from efb_wechat_slave.vendor.itchat import browser, config
 from efb_wechat_slave.vendor.itchat.components import login
 from efb_wechat_slave.vendor.itchat.components.messages import (
     get_download_fn,
     produce_msg,
 )
 from efb_wechat_slave.vendor.wxpy.api.messages import Registered
-from efb_wechat_slave.vendor.wxpy.utils import PuidMap, enhance_connection
+from efb_wechat_slave.vendor.wxpy.utils import PuidMap
 
 SILENCE, DROP = "accept the request and never answer", "close the connection instead of answering"
+CUT, STALL = "close the connection within the answer", "send a part of the answer and nothing more"
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # Connections stay open after an answer.
-    timeout = 1
+    timeout = 20  # Longer than any client here waits.
 
     def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.server.received += 1
         answer = next(self.server.answers, SILENCE)
         if isinstance(answer, bytes):
@@ -36,9 +43,13 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(answer)
             return
-        if answer == SILENCE:
+        if answer in (CUT, STALL):
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\npart")
+        if answer in (SILENCE, STALL):
             self.connection.recv(1)  # Until the client gives up.
         self.close_connection = True
+
+    do_POST = do_GET
 
     def log_message(self, *args):
         pass
@@ -63,7 +74,6 @@ def bot(server, monkeypatch, tmp_path):
     url = f"http://127.0.0.1:{server.server_port}"
     bot.core.loginInfo.update(url=url, fileUrl=url)
     bot.core.s.cookies.set("webwx_data_ticket", "ticket")
-    enhance_connection(bot.core.s)
     yield bot
     bot.core.s.close()
 
@@ -175,13 +185,118 @@ def test_request_on_a_connection_the_server_has_dropped_is_repeated(server, bot)
     assert server.received == 5
 
 
-def test_polling_goes_on_logged_in_after_a_check_without_an_answer(server, bot, monkeypatch):
+@pytest.mark.parametrize("method, server_does, error, dropped", [
+    ("GET", CUT, requests.exceptions.ChunkedEncodingError, False),
+    # The channel sends a message again only if the connection was dropped before an answer.
+    ("POST", SILENCE, requests.ReadTimeout, False),
+    ("POST", DROP, requests.ConnectionError, True),
+    ("POST", CUT, requests.exceptions.ChunkedEncodingError, False),
+    ("POST", STALL, requests.ConnectionError, False),
+])
+def test_request_that_may_have_arrived_is_not_repeated(server, method, server_does, error, dropped):
+    server.answers = iter([server_does])
+
+    with pytest.raises(requests.RequestException) as raised:
+        itchat.Core().s.request(method, f"http://127.0.0.1:{server.server_port}", data=b"{}", timeout=1)
+
+    assert type(raised.value) is error
+    assert WeChatChannel._is_dropped_connection(raised.value) == dropped
+    assert server.received == 1
+
+
+def test_connection_that_cannot_be_made_does_not_count_as_dropped():
+    with pytest.raises(requests.ConnectionError) as raised:
+        itchat.Core().s.post("http://127.0.0.1:9", data=b"{}", timeout=1)
+
+    assert not WeChatChannel._is_dropped_connection(raised.value)
+
+
+def test_get_is_repeated_once_without_an_answer_even_if_it_could_not_connect_at_first(server, monkeypatch):
+    server.answers = iter([DROP, b"content"])
+    request, failures = curl.Session.request, [curl.RequestsError("", CurlECode.COULDNT_CONNECT)]
+
+    def connect_later(*args, **kwargs):
+        if failures:
+            raise failures.pop()
+        return request(*args, **kwargs)
+
+    monkeypatch.setattr(curl.Session, "request", connect_later)
+
+    assert itchat.Core().s.get(f"http://127.0.0.1:{server.server_port}").content == b"content"
+    assert server.received == 2
+
+
+ANSWER, STREAM_ERROR = "answer", "end the stream with an error instead of answering"
+ANSWER_AND_END = "answer, then end the connection"
+
+
+class Http2Handler(StreamRequestHandler):
+    timeout = Handler.timeout
+
+    def send(self, kind, flags, stream, payload=b""):
+        self.wfile.write(len(payload).to_bytes(3, "big") + bytes([kind, flags]) + stream + payload)
+
+    def handle(self):
+        self.rfile.read(24)  # The greeting of the client.
+        self.send(4, 0, bytes(4))  # The settings.
+        while head := self.rfile.read(9):
+            self.rfile.read(int.from_bytes(head[:3], "big"))
+            if head[3] > 1 or not head[4] & 1:  # Only headers or data with the end flag complete a request.
+                continue
+            self.server.received += 1
+            does = next(self.server.answers)
+            if does in (ANSWER, ANSWER_AND_END):
+                self.send(1, 5, head[5:], b"\x88")  # Status 200 without a body.
+            elif does == STREAM_ERROR:
+                self.send(3, 0, head[5:], (2).to_bytes(4, "big"))
+            if does in (DROP, ANSWER_AND_END):
+                self.connection.shutdown(socket.SHUT_WR)
+                self.server.ended.set()
+                self.rfile.read()  # A request that is still sent here is lost.
+                break
+
+
+@pytest.fixture
+def http2(server, monkeypatch):
+    """The server and the client speak HTTP/2, without encryption."""
+    server.RequestHandlerClass, server.ended = Http2Handler, threading.Event()
+    monkeypatch.setattr(browser.curl, "Session", partial(curl.Session, http_version="v2_prior_knowledge"))
+
+
+def test_message_is_sent_once_after_the_server_has_ended_the_idle_connection(server, http2):
+    server.answers = iter([ANSWER_AND_END, ANSWER])
+    session, url = itchat.Core().s, f"http://127.0.0.1:{server.server_port}"
+    session.post(url, data=b"{}")
+    assert server.ended.wait(5)
+
+    assert session.post(url, data=b"{}").status_code == 200
+    assert server.received == 2
+
+
+@pytest.mark.parametrize("server_does", [DROP, STREAM_ERROR])
+def test_check_counts_as_dropped_over_http2_but_a_message_is_not_sent_again(server, http2, bot, server_does):
+    server.answers = iter([server_does] * 3)
+
+    assert bot.core.sync_check() == "2"
+    with pytest.raises(requests.ConnectionError) as raised:
+        bot.core.s.post(bot.core.loginInfo["url"], data=b"{}")
+
+    assert not WeChatChannel._is_dropped_connection(raised.value)
+    assert server.received == 3
+
+
+NO_NEWS = (b'{"BaseResponse": {"Ret": 0}, "SyncKey": {}, "SyncCheckKey": {"List": []}, '
+           b'"AddMsgList": [], "ModContactList": []}')
+
+
+# After a check that was dropped twice, the messages are fetched without a further check.
+@pytest.mark.parametrize("failures", [[SILENCE, SILENCE], [DROP, DROP, NO_NEWS], [STALL]])
+def test_polling_goes_on_logged_in_after_a_check_without_an_answer(server, bot, monkeypatch, failures):
     efb_stops = threading.Event()
     monkeypatch.setattr(login, "exit_event", efb_stops)
 
     def answers():
-        yield SILENCE
-        yield SILENCE
+        yield from failures
         efb_stops.set()
         yield b'window.synccheck={retcode:"0",selector:"0"}'
 
@@ -191,6 +306,6 @@ def test_polling_goes_on_logged_in_after_a_check_without_an_answer(server, bot, 
 
     bot.core.start_receiving(exit_callback, getReceivingFnOnly=True)()
 
-    assert server.received == 3
+    assert server.received == len(failures) + 1
     exit_callback.assert_not_called()
     assert bot.core.s.cookies

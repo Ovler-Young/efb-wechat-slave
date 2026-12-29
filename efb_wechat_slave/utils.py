@@ -139,7 +139,6 @@ class ExperimentalFlagsManager:
         'puid_logs': None,
         'send_stickers_and_gif_as_jpeg': False,
         'system_chats_to_include': ['filehelper'],
-        'user_agent': None,
         'text_post_processing': True,
         'replace_emoticon': True,
     }

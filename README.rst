@@ -58,7 +58,7 @@ EWS 是兼容 EH Forwarder Bot 的微信从端，基于逆向工程的微�
 软件依赖
 --------
 
--  Python >= 3.6
+-  Python >= 3.10
 -  EH Forwarder Bot >= 2.1.0
 -  ffmpeg
 -  libmagic
@@ -217,11 +217,6 @@ EWS 支持使用可选的配置文件来启用实验功能。配置文件存�
   在默认会话列表中显示的特殊系统会话。其内容仅能为 ``filehelper``\
   （文件传输助手）、\ ``fmessage``\ （朋友推荐消息）、\ ``newsapp``\
   （腾讯新闻）、\ ``weixin``\ （微信团队）其中零到四个选项。
-
-- ``user_agent`` *(str)* [默认值: ``null``]
-
-  指定登陆网页版微信时所使用的「用户代理」（user agent）字符串。\
-  不指定则使用 itchat 提供的默认值。
 
 - ``text_post_processing`` *(bool)* [默认值: ``true``]
 

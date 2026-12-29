@@ -964,7 +964,6 @@ class WeChatChannel(SlaveChannel):
                 self.bot: wxpy.Bot = wxpy.Bot(cache_path=str(efb_utils.get_data_path(self.channel_id) / "wxpy.pkl"),
                                               qr_callback=qr_callback,
                                               logout_callback=self.exit_callback,
-                                              user_agent=self.flag('user_agent'),
                                               start_immediately=not first_start)
                 self._retire_puid_map(previous_bot)
                 self.bot.enable_puid(

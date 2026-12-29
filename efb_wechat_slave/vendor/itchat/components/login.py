@@ -1,13 +1,10 @@
 import os, time, re, io
 import threading
 import json, xml.dom.minidom
+from html import unescape
+from http.client import RemoteDisconnected
 import random
 import traceback, logging
-
-try:
-    from httplib import BadStatusLine
-except ImportError:
-    from http.client import BadStatusLine, RemoteDisconnected
 
 import requests
 from ehforwarderbot.__main__ import exit_event
@@ -207,6 +204,10 @@ def process_login_info(core, loginContent):
     core.loginInfo['logintime'] = int(time.time() * 1e3)
     core.loginInfo['BaseRequest'] = {}
     cookies = core.s.cookies.get_dict()
+    if not cookies.get('wxsid'):
+        answer = r.content.decode('utf-8', 'replace')
+        reason = re.search(r'<message>(?:<!\[CDATA\[)?(.+?)(?:]]>)?</message>', answer, re.DOTALL)
+        raise RuntimeError(unescape(reason.group(1)) if reason else 'login refused without a reason')
 
     # UOS PATCH By luvletter2333, Sun Feb 28 10:00 PM
     for node in xml.dom.minidom.parseString(r.text).documentElement.childNodes:
@@ -226,10 +227,6 @@ def process_login_info(core, loginContent):
     # A question : why pass_ticket == DeviceID ?
     #               deviceID is only a randomly generated number
 
-    if not all([key in core.loginInfo for key in ('wxsid', 'wxuin', 'deviceid')]):
-        logger.error('Your wechat account may be LIMITED to log in WEB wechat, error info:\n%s' % r.text)
-        core.isLogging = False
-        return False
     return True
 
 
@@ -244,6 +241,9 @@ def web_init(self):
         'User-Agent': self.user_agent, }
     r = self.s.post(url, params=params, data=json.dumps(data), headers=headers)
     dic = json.loads(r.content.decode('utf-8', 'replace'))
+    result = dic['BaseResponse']
+    if result['Ret'] != 0:
+        raise RuntimeError(result.get('ErrMsg') or 'error %s' % result['Ret'])
     # deal with login info
     utils.emoji_formatter(dic['User'], 'NickName')
     self.loginInfo['InviteStartCount'] = int(dic['InviteStartCount'])
@@ -385,7 +385,7 @@ def sync_check(self):
         r = self.s.get(url, params=params, headers=headers, timeout=config.TIMEOUT)
     except requests.exceptions.ConnectionError as e:
         try:
-            if not isinstance(e.args[0].reason.args[1], BadStatusLine):
+            if not isinstance(e.args[0].args[1], ConnectionResetError):
                 raise
             # will return a package with status '0 -'
             # and value like:

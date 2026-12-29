@@ -2,14 +2,14 @@ import copy
 import logging
 import os
 import re
+import socket
 import subprocess
 import sys
 import traceback
 
 from html import unescape
-
-import requests
 from typing import Dict, Union
+from urllib.parse import urlsplit
 
 from . import config
 
@@ -156,7 +156,8 @@ def print_line(msg, oneLine=False):
 def test_connect(retryTime=5):
     for i in range(retryTime):
         try:
-            r = requests.get(config.BASE_URL)
+            server = urlsplit(config.BASE_URL)
+            socket.create_connection((server.hostname, server.port or 443), 10).close()
             return True
         except:
             if i == retryTime - 1:
