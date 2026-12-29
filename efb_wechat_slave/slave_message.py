@@ -8,13 +8,14 @@ import tempfile
 import threading
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Optional, Tuple, Dict, BinaryIO, List
+from typing import TYPE_CHECKING, Callable, Optional, Tuple, Dict, BinaryIO, List, cast
 from xml.etree import ElementTree as ETree
 from xml.etree.ElementTree import Element
 
 import magic
 from curl_cffi import requests as curl
 from PIL import Image
+from PIL.GifImagePlugin import GifImageFile
 
 from ehforwarderbot import Message, MsgType, Chat, coordinator
 from ehforwarderbot.__main__ import exit_event
@@ -485,7 +486,7 @@ class SlaveMessageManager:
                 answer = f"{path.stat().st_size} bytes, {mime}"
                 file.close()
                 raise EOFError
-            if 'gif' in mime and Image.open(path).is_animated:
+            if 'gif' in mime and cast(GifImageFile, Image.open(path)).is_animated:
                 efb_msg.type = MsgType.Animation
             efb_msg.path, efb_msg.mime, efb_msg.file = path, mime, file
             efb_msg.filename = msg.file_name
@@ -626,7 +627,7 @@ class SlaveMessageManager:
             response = curl.get(url, impersonate=browser.PROFILE, headers={'Accept-Language': browser.LANGUAGE},
                                 timeout=30)
             response.raise_for_status()
-            file: BinaryIO = tempfile.NamedTemporaryFile()
+            file = cast(BinaryIO, tempfile.NamedTemporaryFile())
             file.write(response.content)
             if file.seek(0, 2) <= 0:
                 raise EOFError('Downloaded file is empty')
