@@ -8,6 +8,7 @@ import tempfile
 import time
 import threading
 from gettext import translation
+from importlib.resources import files
 from json import JSONDecodeError
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -17,7 +18,6 @@ from uuid import uuid4
 import requests
 import yaml
 from PIL import Image
-from pkg_resources import resource_filename
 from pyqrcode import QRCode
 from typing_extensions import Final
 from urllib3.exceptions import ProtocolError
@@ -77,7 +77,7 @@ class WeChatChannel(SlaveChannel):
     # GNU Gettext Translator
 
     translator = translation("efb_wechat_slave",
-                             resource_filename('efb_wechat_slave', 'locale'),
+                             str(files('efb_wechat_slave') / 'locale'),
                              fallback=True)
 
     _: Callable = translator.gettext

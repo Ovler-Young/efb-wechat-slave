@@ -1,9 +1,9 @@
 from gettext import translation
+from importlib.resources import files
 from io import StringIO
 
 import cjkwrap
 from bullet import YesNo, Numbers, Bullet, Check
-from pkg_resources import resource_filename
 from ruamel.yaml import YAML
 
 from ehforwarderbot import coordinator, utils
@@ -18,7 +18,7 @@ def print_wrapped(text):
 
 
 translator = translation("efb_wechat_slave",
-                         resource_filename('efb_wechat_slave', 'locale'),
+                         str(files('efb_wechat_slave') / 'locale'),
                          fallback=True)
 
 _ = translator.gettext

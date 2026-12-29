@@ -1,3 +1,84 @@
+[project]
+name = "efb-wechat-slave"
+description = "WeChat Slave Channel for EH Forwarder Bot, based on WeChat Web API."
+readme = "README.rst"
+authors = [{ name = "Eana Hufwe", email = "ilove@1a23.com" }]
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE.md", "AUTHORS"]
+requires-python = ">=3.10"
+keywords = [
+    "ehforwarderbot",
+    "EH Forwarder Bot",
+    "EH Forwarder Bot Slave Channel",
+    "wechat",
+    "weixin",
+    "chatbot",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Topic :: Communications :: Chat",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "ehforwarderbot>=2.1.0",
+    "python-magic",
+    "pillow",
+    "pyqrcode",
+    "pypng",
+    "PyYaml>=5.3",
+    "requests>=2.22.0",
+    "urllib3>=2",
+    "typing_extensions",
+    "bullet",
+    "cjkwrap",
+    "curl_cffi>=0.17.1",
+]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://ews.1a23.studio"
+
+[project.entry-points."ehforwarderbot.slave"]
+"blueset.wechat" = "efb_wechat_slave:WeChatChannel"
+
+[project.entry-points."ehforwarderbot.wizard"]
+"blueset.wechat" = "efb_wechat_slave.wizard:wizard"
+
+[dependency-groups]
+dev = [
+    "pyrefly==1.5.3",
+    "pytest",
+    "setuptools<82",  # ehforwarderbot imports pkg_resources, which setuptools 82 dropped
+    "types-PyYAML",
+    "types-requests",
+]
+
 [build-system]
-requires = ["setuptools", "babel"]
+requires = ["setuptools>=77", "babel"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = { attr = "efb_wechat_slave.__version__.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["efb_wechat_slave*"]
+
+[tool.setuptools.package-data]
+efb_wechat_slave = ["locale/*/LC_MESSAGES/*.mo"]
+
+[tool.pyrefly]
+project-includes = ["efb_wechat_slave", "tests"]
+search-path = [".", "tests"]  # tests import each other
+python-version = "3.12"  # where the server is going; the code still has to run on 3.10
+
+[tool.pyrefly.errors]
+missing-override-decorator = false  # typing.override exists from Python 3.12
+
+# Tests hand stand-ins to typed code on purpose; "basic" still finds names, imports and syntax that are wrong.
+[[tool.pyrefly.sub-config]]
+matches = "tests/**"
+preset = "basic"
