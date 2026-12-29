@@ -31,6 +31,8 @@ class Handler(BaseHTTPRequestHandler):
         if name == "synccheck":
             self.server.stopped.wait(0.1)
         answer = self.server.answers.get(name, ok())
+        if callable(answer):
+            answer = answer()
         if answer in (DROP, RESET):
             if answer == RESET:
                 self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))

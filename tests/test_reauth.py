@@ -14,7 +14,7 @@ from efb_wechat_slave import WeChatChannel
 
 LOADING_TEXT = "Scanned successfully, loading contacts…"
 COMPLETE_TEXT = "Switch complete, you can send and receive messages now."
-FAILED_TEXT = "Failed to log in again: contact list unavailable"
+FAILED_TEXT = "Failed to log in to WeChat: contact list unavailable\nTrying again."
 RELOGIN_TEXT = "WeChat is re-logging in, please retry later."
 
 QR_CALLBACKS = ["master_qr_code", "console_qr_code"]
@@ -39,6 +39,9 @@ def make_channel(monkeypatch, tmp_path, bot_factory):
     channel.logger = Mock()
     channel.flag = Mock(return_value=None)
     channel.qr_uuid = ("", 0)
+    channel._login_messages = {}
+    channel._start_released = threading.Event()
+    channel._stop_polling_event = threading.Event()
     channel.done_reauth = threading.Event()
     channel.done_reauth.set()
     channel._logged_in = threading.Event()
@@ -223,24 +226,28 @@ def test_relogin_without_scan_confirmation_never_holds_messages(monkeypatch, tmp
 
 
 @pytest.mark.parametrize("scan_confirmed", [False, True])
-def test_failed_relogin_is_reported_to_master_and_releases_messages(
+def test_failed_relogin_is_reported_to_master_releases_messages_and_is_tried_again(
         monkeypatch, tmp_path, scan_confirmed):
-    held_after_scan = []
+    new_bot = make_bot("new")
+    held = []
 
     def bot_factory(qr_callback, **kwargs):
+        held.append(not channel.done_reauth.is_set())
+        if len(held) == 2:
+            return new_bot
         if scan_confirmed:
-            qr_callback("uuid", "200")
-        held_after_scan.append(not channel.done_reauth.is_set())
+            channel.master_qr_code("uuid", "200")
         raise RuntimeError("contact list unavailable")
 
     channel = make_channel(monkeypatch, tmp_path, bot_factory)
+    channel.LOGIN_RETRY_INTERVAL = 0
 
-    channel.authenticate("master_qr_code")
+    assert channel._keep_logging_in()
 
-    assert held_after_scan == [scan_confirmed]
+    assert held == [False, False]  # nothing stays held after the failure
     assert [msg.text for msg in channel.sent_to_master] == \
-        [LOADING_TEXT] * scan_confirmed + [FAILED_TEXT]
-    assert channel.sent_to_master[-1].deliver_to is coordinator.master
+        [LOADING_TEXT] * scan_confirmed + [FAILED_TEXT, COMPLETE_TEXT]
+    assert channel.bot is new_bot
     assert channel.done_reauth.is_set()
 
 

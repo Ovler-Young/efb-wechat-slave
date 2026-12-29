@@ -39,14 +39,19 @@ def login(self, enableCmdQR=False, picDir=None, qrCallback=None,
         logger.warning('itchat has already logged in.')
         return
     self.isLogging = True
+    # The phone is asked to confirm once; if that runs out, QR codes follow.
+    push = True
     while self.isLogging:
-        uuid = push_login(self)
+        uuid = push and push_login(self)
+        push = False
         if uuid:
             qrStorage = io.BytesIO()
+            if hasattr(qrCallback, '__call__'):
+                qrCallback(uuid=uuid, status='201', qrcode=b'')
         else:
             logger.info('Getting uuid of QR code.')
-            while not self.get_QRuuid():
-                time.sleep(1)
+            if not self.get_QRuuid():
+                raise RuntimeError('WeChat gave no QR code.')
             logger.info('Downloading QR code.')
             qrStorage = self.get_QR(enableCmdQR=enableCmdQR,
                                     picDir=picDir, qrCallback=qrCallback)
@@ -110,7 +115,7 @@ def push_login(core):
         url = '%s/cgi-bin/mmwebwx-bin/webwxpushloginurl?uin=%s' % (
             config.BASE_URL, cookiesDict['wxuin'])
         headers = {'User-Agent': core.user_agent}
-        resp = core.s.get(url, headers=headers)
+        resp = core.s.get(url, headers=headers, timeout=config.TIMEOUT)
         try:
             r = resp.json()
         except Exception:
@@ -129,7 +134,7 @@ def get_QRuuid(self):
         'appid': 'wx782c26e4c19acffb',
         'fun': 'new', }
     headers = {'User-Agent': self.user_agent}
-    r = self.s.get(url, params=params, headers=headers)
+    r = self.s.get(url, params=params, headers=headers, timeout=config.TIMEOUT)
     regx = r'window.QRLogin.code = (\d+); window.QRLogin.uuid = "(\S+?)";'
     data = re.search(regx, r.text)
     if data and data.group(1) == '200':
@@ -162,7 +167,7 @@ def check_login(self, uuid=None):
     params = 'loginicon=true&uuid=%s&tip=1&r=%s&_=%s' % (
         uuid, int(-localTime / 1579), localTime)
     headers = {'User-Agent': self.user_agent}
-    r = self.s.get(url, params=params, headers=headers)
+    r = self.s.get(url, params=params, headers=headers, timeout=config.TIMEOUT)
     regx = r'window.code=(\d+)'
     data = re.search(regx, r.text)
     if data and data.group(1) == '200':
