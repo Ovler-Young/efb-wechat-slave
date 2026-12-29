@@ -306,7 +306,7 @@ class SlaveMessageManager:
                         title = self.get_node_text(xml, './appmsg/title', "")
                         des = self.get_node_text(xml, './appmsg/des', "")
                         notice = self._("[Chat record preview. Open WeChat to view the full record.]")
-                        msg.raw['text'] = '\n\n'.join(part for part in (title, des, notice) if part)
+                        msg.raw['Text'] = '\n\n'.join(part for part in (title, des, notice) if part)
                         return self.wechat_text_msg(msg)
                     elif appmsg_type == '6':  # File
                         title = self.get_node_text(xml, './appmsg/title', "")
@@ -321,7 +321,7 @@ class SlaveMessageManager:
                         url = self.get_node_text(xml, './appmsg/url', "")
                         return self.wechat_shared_link_msg(msg, source, title, des, url)
                     elif appmsg_type == '1':  # Strange “app message” that looks like a text link
-                        msg.raw['text'] = self.get_node_text(xml, './appmsg/title', "")
+                        msg.raw['Text'] = self.get_node_text(xml, './appmsg/title', "")
                         return self.wechat_text_msg(msg)
                     else:
                         # Unidentified message type

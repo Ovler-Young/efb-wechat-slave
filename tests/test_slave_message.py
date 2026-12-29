@@ -13,8 +13,8 @@ from ehforwarderbot import MsgType, coordinator
 from PIL import Image
 
 from efb_wechat_slave.slave_message import SlaveMessageManager
-from efb_wechat_slave.vendor.wxpy import Bot
-from efb_wechat_slave.vendor.wxpy.api.consts import STICKER, TEXT
+from efb_wechat_slave.vendor.wxpy import Bot, Message
+from efb_wechat_slave.vendor.wxpy.api.consts import SHARING, STICKER, TEXT
 from efb_wechat_slave.vendor.wxpy.api.messages import Registered
 
 
@@ -39,13 +39,15 @@ def test_sharing_chat_record_preview():
     manager = SlaveMessageManager.__new__(SlaveMessageManager)
     manager.logger = Mock()
     manager._ = lambda text: text
-    manager.wechat_text_msg = lambda msg: msg.raw['text']
-    msg = SimpleNamespace(id='record', articles=None, raw={'Content': """<msg><appmsg>
+    manager.wechat_text_msg = lambda msg: msg.text
+    msg = Message.__new__(Message)
+    msg.bot = SimpleNamespace(friends=list, mps=list)
+    msg.raw = {'Type': SHARING, 'Text': '群聊的聊天记录', 'FromUserName': '@friend', 'Content': """<msg><appmsg>
         <type>40</type><realinnertype>19</realinnertype>
         <title>群聊的聊天记录</title><des>甲: hello
 乙: [图片]</des><url>https://weixin.qq.com/upgrade</url>
         <xmlfulllen>86732</xmlfulllen>
-    </appmsg></msg>"""})
+    </appmsg></msg>"""}
 
     assert manager.wechat_sharing_msg(msg) == (
         '群聊的聊天记录\n\n甲: hello\n乙: [图片]\n\n'
