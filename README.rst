@@ -58,7 +58,7 @@ EWS 是兼容 EH Forwarder Bot 的微信从端，基于逆向工程的微�
 软件依赖
 --------
 
--  Python >= 3.10
+-  Python >= 3.12
 -  EH Forwarder Bot >= 2.1.0
 -  ffmpeg
 -  libmagic
@@ -251,7 +251,7 @@ EWS 的 \ ``Chat``\  提供了以下的 \ ``vendor_specific``\  项目
 开发
 ----
 
-开发环境由 `uv <https://docs.astral.sh/uv/>`__ 管理，使用 Python 3.10：
+开发环境由 `uv <https://docs.astral.sh/uv/>`__ 管理，使用 Python 3.12：
 
 .. code:: shell
 

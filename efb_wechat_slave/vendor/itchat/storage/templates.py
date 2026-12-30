@@ -3,10 +3,8 @@ from __future__ import annotations
 import copy
 import logging
 from collections.abc import Callable, Iterable, Sequence
-from typing import TYPE_CHECKING, Any, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, Self, TypeVar, Union, cast, override
 from weakref import ref
-
-from typing_extensions import Self
 
 from ..returnvalues import ReturnValue
 from ..utils import update_info_dict
@@ -32,6 +30,7 @@ class AttributeDict(dict[str, Any]):
             raise AttributeError("'%s' object has no attribute '%s'" % (
                 self.__class__.__name__.split('.')[-1], keyName))
 
+    @override
     def get(self, v: str, d: Any = None, /) -> Any:
         try:
             return self[v]
@@ -69,6 +68,7 @@ class ContactList(list[_C]):
         if callable(contactClass):
             self.contactClass = contactClass
 
+    @override
     def append(self, value: dict[str, Any], /) -> None:
         contact = self.contactClass(value)
         contact.core = self.core
@@ -110,6 +110,7 @@ class AbstractUserDict(AttributeDict):
     def core(self, value: Core) -> None:
         self._core = ref(value)
 
+    @override
     def update(self) -> Updated:  # pyrefly: ignore[bad-override]  # itchat's own meaning, not that of dict
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
@@ -202,26 +203,32 @@ class User(AbstractUserDict):
         super(User, self).__init__(*args, **kwargs)
         self.__setstate__(None)
 
+    @override
     def update(self) -> Updated:
         r = self.core.update_friend(self.userName)
         if isinstance(r, User):
             update_info_dict(self, r)
         return r
 
+    @override
     def set_alias(self, alias: str) -> ReturnValue:
         return self.core.set_alias(self.userName, alias)
 
+    @override
     def set_pinned(self, isPinned: bool = True) -> ReturnValue:
         return self.core.set_pinned(self.userName, isPinned)
 
+    @override
     def verify(self) -> ReturnValue:
         return self.core.add_friend(**self.verifyDict)
 
+    @override
     def __deepcopy__(self, memo: dict[int, Any]) -> Self:
         r = super(User, self).__deepcopy__(memo)
         r.verifyDict = copy.deepcopy(self.verifyDict)
         return r
 
+    @override
     def __setstate__(self, state: object) -> None:
         super(User, self).__setstate__(state)
         self.verifyDict: dict[str, Any] = {}
@@ -233,6 +240,7 @@ class MassivePlatform(AbstractUserDict):
         super(MassivePlatform, self).__init__(*args, **kwargs)
         self.__setstate__(None)
 
+    @override
     def __setstate__(self, state: object) -> None:
         super(MassivePlatform, self).__setstate__(state)
         self['MemberList'] = fakeContactList
@@ -256,6 +264,7 @@ class Chatroom(AbstractUserDict):
         self['MemberList'] = memberList
 
     @property
+    @override
     def core(self) -> Core:
         return getattr(self, '_core', lambda: fakeItchat)() or fakeItchat
 
@@ -266,6 +275,7 @@ class Chatroom(AbstractUserDict):
         for member in self.memberList:
             member.core = value
 
+    @override
     def update(self, detailedMember: bool = False) -> Updated:
         r = self.core.update_chatroom(self.userName, detailedMember)
         if r:
@@ -273,18 +283,23 @@ class Chatroom(AbstractUserDict):
             self['MemberList'] = r['MemberList']
         return r
 
+    @override
     def set_alias(self, alias: str) -> ReturnValue:
         return self.core.set_chatroom_name(self.userName, alias)
 
+    @override
     def set_pinned(self, isPinned: bool = True) -> ReturnValue:
         return self.core.set_pinned(self.userName, isPinned)
 
+    @override
     def delete_member(self, userName: Members) -> ReturnValue:
         return self.core.delete_member_from_chatroom(self.userName, userName)
 
+    @override
     def add_member(self, userName: Members) -> ReturnValue:
         return self.core.add_member_into_chatroom(self.userName, userName)
 
+    @override
     def search_member(self, name: str | None = None, userName: str | None = None, remarkName: str | None = None,
                       nickName: str | None = None,
                       wechatAccount: str | None = None) -> ChatroomMember | list[ChatroomMember] | None:
@@ -319,6 +334,7 @@ class Chatroom(AbstractUserDict):
                 else:
                     return copy.deepcopy(contact)
 
+    @override
     def __setstate__(self, state: object) -> None:
         super(Chatroom, self).__setstate__(state)
         if not 'MemberList' in self:
@@ -346,48 +362,57 @@ class ChatroomMember(AbstractUserDict):
             self._chatroom = ref(value)
             self._chatroomUserName = value['UserName']
 
+    @override
     def get_head_image(self, imageDir: str | None = None) -> ReturnValue | bytes:
         return self.core.get_head_img(self.userName, self.chatroom.userName, picDir=imageDir)
 
+    @override
     def delete_member(self, userName: Members) -> ReturnValue:
         return self.core.delete_member_from_chatroom(self.chatroom.userName, self.userName)
 
+    @override
     def send_raw_msg(self, msgType: int, content: str) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
+    @override
     def send_msg(self, msg: str = 'Test Message') -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
+    @override
     def send_file(self, fileDir: str, mediaId: str | None = None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
+    @override
     def send_image(self, fileDir: str, mediaId: str | None = None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
+    @override
     def send_video(self, fileDir: str | None = None, mediaId: str | None = None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
+    @override
     def send(self, msg: str, mediaId: str | None = None) -> ReturnValue:
         return ReturnValue({'BaseResponse': {
             'Ret': -1006,
             'ErrMsg': '%s can not send message directly' % \
                       self.__class__.__name__, }, })
 
+    @override
     def __setstate__(self, state: object) -> None:
         super(ChatroomMember, self).__setstate__(state)
         self['MemberList'] = fakeContactList

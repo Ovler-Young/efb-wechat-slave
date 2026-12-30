@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Iterator, Sequence
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 from ...utils import ensure_list, get_user_name, handle_response, wrap_user_name
 from .chat import Chat
@@ -44,6 +44,7 @@ class Group(Chat):
         return ret
 
     @property
+    @override
     def nick_name(self) -> str | None:
         """
         该聊天对象的昵称 (好友、群员的昵称，或群名称)

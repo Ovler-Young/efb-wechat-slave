@@ -62,7 +62,7 @@ need of Web WeChat access. More details are available in `issue #7`_.
 Dependencies
 ------------
 
--  Python >= 3.6
+-  Python >= 3.12
 -  EH Forwarder Bot >= 2.1.0
 -  ffmpeg
 -  libmagic

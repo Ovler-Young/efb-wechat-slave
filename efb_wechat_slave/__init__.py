@@ -12,14 +12,13 @@ from importlib.resources import files
 from json import JSONDecodeError
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO, Union, cast
+from typing import Any, Dict, Optional, List, Tuple, Callable, BinaryIO, IO, Union, Final, cast, override
 from uuid import uuid4
 
 import requests
 import yaml
 from PIL import Image
 from pyqrcode import QRCode
-from typing_extensions import Final
 from urllib3.exceptions import ProtocolError
 
 from ehforwarderbot import Message, MsgType, Status, Chat, coordinator
@@ -1031,6 +1030,7 @@ class WeChatChannel(SlaveChannel):
         else:
             return chat
 
+    @override
     def stop_polling(self) -> None:
         if self._stop_polling_event.is_set():
             self.done_reauth.set()
@@ -1127,5 +1127,6 @@ class WeChatChannel(SlaveChannel):
                 )
         return err
 
+    @override
     def get_message_by_id(self, chat: Chat, msg_id: MessageID) -> Optional['Message']:
         raise EFBOperationNotSupported()

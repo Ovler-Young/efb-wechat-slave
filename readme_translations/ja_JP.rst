@@ -64,7 +64,7 @@ special need of Web WeChat access. More details are available in
 Dependencies
 ============
 
-* Python >= 3.6
+* Python >= 3.12
 
 * EH Forwarder Bot >= 2.0.0
 
