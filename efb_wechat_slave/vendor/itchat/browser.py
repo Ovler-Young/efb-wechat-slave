@@ -10,7 +10,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from contextlib import suppress
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, cast, override
 from urllib.parse import urlsplit
 
 import requests
@@ -113,6 +113,7 @@ class BrowserAdapter(HTTPAdapter):
                             timeout=None,  # pyrefly: ignore[bad-argument-type]  # no limit; missing in curl_cffi's type
                             curl_infos=[CurlInfo.ACTIVESOCKET])
 
+    @override
     def send(self, request: requests.PreparedRequest, stream: bool = False,
              timeout: float | tuple[float, float] | tuple[float, None] | None = None, verify: bool | str = True,
              cert: bytes | str | tuple[bytes | str, bytes | str] | None = None,
@@ -170,6 +171,7 @@ class BrowserAdapter(HTTPAdapter):
             # pyrefly: ignore[bad-argument-type]  # requests uses only these three
             original_response=SimpleNamespace(msg=fields, isclosed=lambda: True, close=lambda: None)))
 
+    @override
     def close(self) -> None:
         super().close()
         for handles in list(self.idle.values()):

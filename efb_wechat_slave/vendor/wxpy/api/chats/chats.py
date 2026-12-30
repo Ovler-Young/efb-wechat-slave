@@ -6,7 +6,7 @@ import time
 from collections import Counter
 from collections.abc import Iterable, Sequence
 
-from typing import Any, List, TYPE_CHECKING, TypeVar, cast
+from typing import Any, List, TYPE_CHECKING, TypeVar, cast, override
 
 from ...utils import match_attributes, match_name
 
@@ -31,6 +31,7 @@ class Chats(List[_T]):
             super(Chats, self).__init__(chat_list)
         self.source = source
 
+    @override
     def __add__(self, other: list[_S]) -> Chats[_T | _S]:  # pyrefly: ignore[bad-override]  # adds chats only, unlike list
         return Chats(super(Chats, self).__add__(other or list()))
 

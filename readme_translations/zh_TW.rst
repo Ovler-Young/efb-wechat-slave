@@ -53,7 +53,7 @@ EWS 是相容 EH Forwarder Bot 的微信從端，基於逆向工程的微信網�
 依賴
 ====
 
-* Python >= 3.6
+* Python >= 3.12
 
 * EH Forwarder Bot >= 2.0.0
 

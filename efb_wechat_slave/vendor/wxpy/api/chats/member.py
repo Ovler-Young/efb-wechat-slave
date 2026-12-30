@@ -1,7 +1,7 @@
 # coding: utf-8
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 from .user import User
 
@@ -43,6 +43,7 @@ class Member(User):
         return self.group.remove_members(self)
 
     @property
+    @override
     def name(self) -> str | None:
         """
         | 该群成员的友好名称

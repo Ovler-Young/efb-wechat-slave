@@ -14,7 +14,7 @@ import logging.handlers
 import threading
 from collections import UserDict
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NoReturn, Optional, Tuple, TypeVar, Union
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, NoReturn, Optional, Tuple, TypeVar, Union, override
 
 if TYPE_CHECKING:
     from ..api.chats.chat import Chat
@@ -679,6 +679,7 @@ class TwoWayDict(UserDict[K, V]):
         """
         del self[self._reversed[value]]
 
+    @override
     def __setitem__(self, key: K, item: V) -> None:
         if self.get(key) != item:
             if key in self:
@@ -688,9 +689,11 @@ class TwoWayDict(UserDict[K, V]):
             self._reversed[item] = key
             return super(TwoWayDict, self).__setitem__(key, item)
 
+    @override
     def __delitem__(self, key: K) -> None:
         del self._reversed[self[key]]
         return super(TwoWayDict, self).__delitem__(key)
 
+    @override
     def update(*args: object, **kwargs: object) -> NoReturn:
         raise NotImplementedError

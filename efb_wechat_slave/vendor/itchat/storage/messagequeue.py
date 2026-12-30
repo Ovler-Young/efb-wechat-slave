@@ -1,6 +1,6 @@
 import logging
 import queue
-from typing import Any, Optional
+from typing import Any, Optional, override
 
 from ..returnvalues import ReturnValue
 from .templates import AttributeDict
@@ -9,6 +9,7 @@ logger = logging.getLogger('itchat')
 
 
 class Queue(queue.Queue['Message']):
+    @override
     def put(self, item: dict[str, Any], block: bool = True, timeout: Optional[float] = None) -> None:
         super().put(Message(item), block, timeout)
 
@@ -20,6 +21,7 @@ class Message(AttributeDict):
         else:
             return b''
 
+    @override
     def __getitem__(self, value: str) -> Any:
         if value in ('isAdmin', 'isAt'):
             v = value[0].upper() + value[1:]  # ''[1:] == ''
